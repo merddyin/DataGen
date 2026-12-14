@@ -56,7 +56,11 @@ public sealed class ScenarioOptionLifecycleRegistry
         new(
             "$.identity.accountOwnershipConditionCount",
             "0.13.0",
-            "Number of times each documented directory account ownership condition is emitted per company.")
+            "Number of times each documented directory account ownership condition is emitted per company."),
+        new(
+            "$.identity.groupNesting",
+            "0.15.0",
+            "Opt-in layered, convergent and cyclic security group nesting with one planted membership chain, for scale and traversal testing.")
     };
 
     private static readonly ScenarioOptionRetirement[] DefaultRetirements =

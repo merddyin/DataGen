@@ -113,6 +113,20 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
 
             var memberships = CreateMemberships(company, companyDepartments, companyTeams, companyPeople, groups, world.Accounts, departmentNaming, includeAdministrativeTiers);
             world.GroupMemberships.AddRange(memberships);
+            if (context.Scenario.Identity.GroupNesting is { TierCount: > 0 } nesting)
+            {
+                var nestingGroupsOu = ous.First(o => o.Name == "Groups");
+                var nestingPlan = GroupNestingPlanner.Build(
+                    nesting,
+                    company,
+                    companyPeople.Count,
+                    peopleAccounts.Where(account => account.AccountType == "User").ToList(),
+                    (name, scope, purpose) => CreateGroup(company, name, "Security", scope, false, nestingGroupsOu, purpose),
+                    CreateMembership);
+                world.Groups.AddRange(nestingPlan.Groups);
+                world.GroupMemberships.AddRange(nestingPlan.Memberships);
+            }
+
             if (includeEnvironmentDefaults)
             {
                 CreateDirectoryIntegrationEvidence(world, company);

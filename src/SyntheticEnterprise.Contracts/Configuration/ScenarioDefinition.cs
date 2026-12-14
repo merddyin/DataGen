@@ -104,6 +104,48 @@ public record IdentityProfile
     /// count.
     /// </summary>
     public int AccountOwnershipConditionCount { get; init; }
+
+    /// <summary>
+    /// Deep, convergent group nesting for scale and traversal testing. <see langword="null"/>, the
+    /// default, adds nothing: a world generated without it is byte-identical to one generated before
+    /// the option existed. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public GroupNestingProfile? GroupNesting { get; init; }
+}
+
+/// <summary>
+/// Adds a layered population of nested security groups on top of the baseline groups. Every count is
+/// an exact target, never a probability, so a profile reproduces the same shape for any seed. All
+/// values default to zero, which is off.
+/// </summary>
+public record GroupNestingProfile
+{
+    public const int MaximumTierCount = 32;
+    public const int MaximumChainHops = 64;
+
+    /// <summary>Number of nesting tiers (0 = off). Tier 0 holds accounts; each group nests into tiers above it.</summary>
+    public int TierCount { get; init; }
+
+    /// <summary>Additional nested groups, per thousand people in the company.</summary>
+    public double GroupsPerThousandPeople { get; init; }
+
+    /// <summary>Mean number of parents beyond the first that each nested group joins.</summary>
+    public double ExtraParentsMean { get; init; }
+
+    /// <summary>Mean direct memberships each user account holds in tier 0 groups.</summary>
+    public double AccountMembershipsMean { get; init; }
+
+    /// <summary>Disjoint three-group membership loops (a in b in c in a) added per company.</summary>
+    public int CycleCount { get; init; }
+
+    /// <summary>Convergent diamonds (one group in three groups that all sit in one group) added per company.</summary>
+    public int DiamondCount { get; init; }
+
+    /// <summary>
+    /// Length of one planted chain of groups, each a member of the next, with a user account at the foot.
+    /// The chain is exactly this many membership hops from the account to its top group.
+    /// </summary>
+    public int ChainHops { get; init; }
 }
 
 public record ApplicationProfile
