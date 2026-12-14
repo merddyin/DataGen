@@ -2354,6 +2354,14 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             : null;
         var descriptor = string.IsNullOrWhiteSpace(modifier) ? qualifier : $"{modifier} {qualifier}";
 
+        // The qualifier and modifier names repeat every qualifiers x 9 steps. Beyond that the search for an unused name used to loop forever
+        // (100,000-employee estates reach it); a round number keeps every name distinct. Indexes below the first repeat are unchanged.
+        var round = normalizedIndex / (qualifiers.Length * 9);
+        if (round > 0)
+        {
+            descriptor = $"{descriptor} {round + 1}";
+        }
+
         return workspaceType switch
         {
             "Project" => descriptor,
