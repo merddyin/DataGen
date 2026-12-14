@@ -1042,6 +1042,18 @@ public sealed class ScenarioValidator : IScenarioValidator
                 $"AccountOwnershipConditionCount must be between 0 and {IdentityProfile.MaximumAccountOwnershipConditionCount}."));
         }
 
+        var coverage = resolved.ObservedData.CollectionCoverage;
+        if (coverage is not null
+            && (new[] { coverage.SoftwareInstallationKeep, coverage.GroupMembershipKeep, coverage.EndpointAdministrativeAssignmentKeep, coverage.EndpointLocalGroupMemberKeep }.Any(v => v < 0 || v > 1)
+                || coverage.ProtectGroupsWithAtLeastMembers < 1))
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "observed-data-collection-coverage",
+                ScenarioValidationSeverity.Error,
+                "$.observedData.collectionCoverage",
+                "Every keep fraction must be between 0 and 1 and ProtectGroupsWithAtLeastMembers must be at least 1."));
+        }
+
         var repositories = resolved.Repositories;
         if (repositories.ExtraFileShareAceMean < 0
             || repositories.ExtraFileShareAceAccountShare < 0 || repositories.ExtraFileShareAceAccountShare > 1

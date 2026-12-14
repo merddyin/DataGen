@@ -234,6 +234,26 @@ public record ObservedDataProfile
 {
     public bool IncludeObservedViews { get; init; } = true;
     public double CoverageRatio { get; init; } = 0.7;
+
+    /// <summary>
+    /// Opt-in incomplete collection: keeps only a fraction of the relationship rows a complete collection would hold, the way a real
+    /// estate's collected graph is sparser than the estate. <see langword="null"/>, the default, keeps everything. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public CollectionCoverageProfile? CollectionCoverage { get; init; }
+}
+
+/// <summary>
+/// Fractions of relationship rows kept (1 keeps all, 0 drops all). A row is kept or dropped by a stable hash of its id, so the same
+/// scenario and seed always keep the same rows. Group-in-group memberships are never dropped, and memberships of a group with at least
+/// <see cref="ProtectGroupsWithAtLeastMembers"/> members are never dropped, so nesting and very large groups survive sparsification.
+/// </summary>
+public record CollectionCoverageProfile
+{
+    public double SoftwareInstallationKeep { get; init; } = 1.0;
+    public double GroupMembershipKeep { get; init; } = 1.0;
+    public double EndpointAdministrativeAssignmentKeep { get; init; } = 1.0;
+    public double EndpointLocalGroupMemberKeep { get; init; } = 1.0;
+    public int ProtectGroupsWithAtLeastMembers { get; init; } = 1000;
 }
 
 public record TimelineProfile
