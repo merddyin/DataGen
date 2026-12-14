@@ -10,6 +10,20 @@ using SyntheticEnterprise.Core.Generation.Policy;
 
 public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
 {
+    private readonly AppendOnlyKeyIndex<DeviceSoftwareInstallation> _deviceInstallIndex = new(i => InstallKey(i.DeviceId, i.SoftwareId));
+    private readonly AppendOnlyKeyIndex<ServerSoftwareInstallation> _serverInstallIndex = new(i => InstallKey(i.ServerId, i.SoftwareId));
+
+    private readonly AppendOnlyKeyIndex<DirectoryGroupMembership> _membershipIndex = new(m => MembershipKey(m.GroupId, m.MemberObjectId, m.MemberObjectType));
+    private readonly AppendOnlyKeyIndex<ManagedDevice> _deviceById = new(d => (d.Id ?? string.Empty).ToUpperInvariant());
+    private readonly AppendOnlyKeyIndex<ServerAsset> _serverById = new(d => (d.Id ?? string.Empty).ToUpperInvariant());
+    private readonly AccountNameIndex _accountNames = new();
+
+    private static string MembershipKey(string? group, string? member, string? type)
+        => (group ?? string.Empty).ToUpperInvariant() + "\u001f" + (member ?? string.Empty).ToUpperInvariant() + "\u001f" + (type ?? string.Empty).ToUpperInvariant();
+
+    private static string InstallKey(string? owner, string? software)
+        => (owner ?? string.Empty).ToUpperInvariant() + "\u001f" + (software ?? string.Empty).ToUpperInvariant();
+
     private readonly IIdFactory _idFactory;
     private readonly IRandomSource _randomSource;
     private readonly IClock _clock;
@@ -1753,14 +1767,12 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
 
     private void AddDeviceSoftwareInstallation(SyntheticEnterpriseWorld world, string deviceId, string softwareId)
     {
-        if (world.DeviceSoftwareInstallations.Any(installation =>
-                string.Equals(installation.DeviceId, deviceId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(installation.SoftwareId, softwareId, StringComparison.OrdinalIgnoreCase)))
+        if (_deviceInstallIndex.Contains(world.DeviceSoftwareInstallations, InstallKey(deviceId, softwareId)))
         {
             return;
         }
 
-        world.DeviceSoftwareInstallations.Add(new DeviceSoftwareInstallation
+        _deviceInstallIndex.Add(world.DeviceSoftwareInstallations, new DeviceSoftwareInstallation
         {
             Id = _idFactory.Next("DSW"),
             DeviceId = deviceId,
@@ -1770,14 +1782,12 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
 
     private void AddServerSoftwareInstallation(SyntheticEnterpriseWorld world, string serverId, string softwareId)
     {
-        if (world.ServerSoftwareInstallations.Any(installation =>
-                string.Equals(installation.ServerId, serverId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(installation.SoftwareId, softwareId, StringComparison.OrdinalIgnoreCase)))
+        if (_serverInstallIndex.Contains(world.ServerSoftwareInstallations, InstallKey(serverId, softwareId)))
         {
             return;
         }
 
-        world.ServerSoftwareInstallations.Add(new ServerSoftwareInstallation
+        _serverInstallIndex.Add(world.ServerSoftwareInstallations, new ServerSoftwareInstallation
         {
             Id = _idFactory.Next("SSW"),
             ServerId = serverId,
@@ -1957,7 +1967,7 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
 
         if (string.Equals(memberObjectType, "Device", StringComparison.OrdinalIgnoreCase))
         {
-            var device = world.Devices.FirstOrDefault(candidate => string.Equals(candidate.Id, memberObjectId, StringComparison.OrdinalIgnoreCase));
+            _deviceById.TryGetFirst(world.Devices, memberObjectId.ToUpperInvariant(), out var device);
             if (!string.IsNullOrWhiteSpace(device?.OnPremDirectoryAccountId))
             {
                 resolvedMemberType = "Account";
@@ -1980,7 +1990,7 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
         }
         else if (string.Equals(memberObjectType, "Server", StringComparison.OrdinalIgnoreCase))
         {
-            var server = world.Servers.FirstOrDefault(candidate => string.Equals(candidate.Id, memberObjectId, StringComparison.OrdinalIgnoreCase));
+            _serverById.TryGetFirst(world.Servers, memberObjectId.ToUpperInvariant(), out var server);
             if (!string.IsNullOrWhiteSpace(server?.OnPremDirectoryAccountId))
             {
                 resolvedMemberType = "Account";
@@ -2002,15 +2012,12 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
             }
         }
 
-        if (world.GroupMemberships.Any(membership =>
-                string.Equals(membership.GroupId, groupId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(membership.MemberObjectId, resolvedMemberId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(membership.MemberObjectType, resolvedMemberType, StringComparison.OrdinalIgnoreCase)))
+        if (_membershipIndex.Contains(world.GroupMemberships, MembershipKey(groupId, resolvedMemberId, resolvedMemberType)))
         {
             return;
         }
 
-        world.GroupMemberships.Add(new DirectoryGroupMembership
+        _membershipIndex.Add(world.GroupMemberships, new DirectoryGroupMembership
         {
             Id = _idFactory.Next("MEM"),
             GroupId = groupId,
@@ -2030,14 +2037,7 @@ public sealed class BasicInfrastructureGenerator : IInfrastructureGenerator
     {
         string? onPremAccountId = null;
         string? cloudAccountId = null;
-        var existingSamNames = world.Accounts
-            .Select(account => account.SamAccountName)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var existingUpns = world.Accounts
-            .Select(account => account.UserPrincipalName)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (existingSamNames, existingUpns) = _accountNames.Current(world.Accounts);
 
         if (createOnPremAccount)
         {

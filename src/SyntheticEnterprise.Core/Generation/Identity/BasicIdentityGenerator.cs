@@ -2426,6 +2426,9 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
         IReadOnlyList<DirectoryAccount> peopleAccounts)
     {
         var managerMap = peopleAccounts.ToDictionary(a => a.PersonId ?? string.Empty, a => a.Id, StringComparer.OrdinalIgnoreCase);
+        // First person per id, ordinal: what FirstOrDefault(p => p.Id == account.PersonId) returned, without a scan per account.
+        var personById = new Dictionary<string, Person>(StringComparer.Ordinal);
+        foreach (var candidate in companyPeople) if (candidate.Id is not null) personById.TryAdd(candidate.Id, candidate);
         for (var i = 0; i < world.Accounts.Count; i++)
         {
             var account = world.Accounts[i];
@@ -2434,7 +2437,7 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
                 continue;
             }
 
-            var person = companyPeople.FirstOrDefault(p => p.Id == account.PersonId);
+            personById.TryGetValue(account.PersonId, out var person);
             if (person?.ManagerPersonId is not null && managerMap.TryGetValue(person.ManagerPersonId, out var managerAccountId))
             {
                 world.Accounts[i] = account with { ManagerAccountId = managerAccountId };
@@ -4182,6 +4185,9 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
     {
         var results = new List<DirectoryGroupMembership>();
         var userAccounts = accounts.Where(a => a.CompanyId == company.Id && (a.AccountType == "User" || a.AccountType == "Contractor")).ToList();
+        // First user account per person id (ordinal), instead of a scan of every user account for every person.
+        var userAccountByPerson = new Dictionary<string, DirectoryAccount>(StringComparer.Ordinal);
+        foreach (var userAccount in userAccounts) if (userAccount.PersonId is not null) userAccountByPerson.TryAdd(userAccount.PersonId, userAccount);
         var privilegedAccounts = accounts.Where(a => a.CompanyId == company.Id && a.AccountType == "Privileged").ToList();
         var serviceAccounts = accounts.Where(a => a.CompanyId == company.Id && a.AccountType == "Service").ToList();
         var builtInAccounts = accounts.Where(a => a.CompanyId == company.Id && a.AccountType == "BuiltIn").ToList();
@@ -4253,7 +4259,7 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
             var deptPeople = people.Where(p => p.CompanyId == company.Id && p.DepartmentId == department.Id).ToList();
             foreach (var person in deptPeople)
             {
-                var account = userAccounts.FirstOrDefault(a => a.PersonId == person.Id);
+                userAccountByPerson.TryGetValue(person.Id, out var account);
                 if (account is null)
                 {
                     continue;
@@ -4303,7 +4309,7 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
 
             foreach (var person in people.Where(p => p.CompanyId == company.Id && p.TeamId == team.Id))
             {
-                var account = userAccounts.FirstOrDefault(a => a.PersonId == person.Id);
+                userAccountByPerson.TryGetValue(person.Id, out var account);
                 if (account is null)
                 {
                     continue;
@@ -5007,6 +5013,22 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
         var guestsOu = ous.First(o => o.Name == "Guests");
         var results = new List<DirectoryAccount>();
 
+        // Sponsor lookups once, not a scan of every account per external person: the first User account per person id (case-insensitive,
+        // a null person id matching only accounts with none, exactly as string.Equals did) and the User accounts that name a person, ordered by id.
+        var firstUserByPerson = new Dictionary<string, DirectoryAccount>(StringComparer.OrdinalIgnoreCase);
+        DirectoryAccount? firstUserWithoutPerson = null;
+        foreach (var account in existingAccounts)
+        {
+            if (!string.Equals(account.AccountType, "User", StringComparison.OrdinalIgnoreCase)) continue;
+            if (account.PersonId is null) firstUserWithoutPerson ??= account;
+            else firstUserByPerson.TryAdd(account.PersonId, account);
+        }
+
+        var sponsorCandidates = existingAccounts
+            .Where(account => string.Equals(account.AccountType, "User", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(account.PersonId))
+            .OrderBy(account => account.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         foreach (var person in externalPeople)
         {
             var passwordLastSet = _clock.UtcNow.AddDays(-_randomSource.Next(1, 90));
@@ -5018,16 +5040,11 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
             };
             var userType = person.EmploymentType == "Guest" || person.EmploymentType == "ManagedServiceProvider" ? "Guest" : "Member";
             var employer = externalOrganizations.FirstOrDefault(organization => organization.Id == person.EmployerOrganizationId);
-            var sponsorAccount = existingAccounts.FirstOrDefault(account =>
-                string.Equals(account.PersonId, person.SponsorPersonId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(account.AccountType, "User", StringComparison.OrdinalIgnoreCase));
-            var alternateSponsorAccount = existingAccounts
-                .Where(account =>
-                    string.Equals(account.AccountType, "User", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(account.Id, sponsorAccount?.Id, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(account.PersonId))
-                .OrderBy(account => account.Id, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
+            var sponsorAccount = person.SponsorPersonId is null
+                ? firstUserWithoutPerson
+                : firstUserByPerson.GetValueOrDefault(person.SponsorPersonId);
+            var alternateSponsorAccount = sponsorCandidates
+                .FirstOrDefault(account => !string.Equals(account.Id, sponsorAccount?.Id, StringComparison.OrdinalIgnoreCase));
             var homeTenantDomain = person.EmploymentType == "Guest" || person.EmploymentType == "ManagedServiceProvider"
                 ? ResolveExternalHomeTenantDomain(employer)
                 : rootDomain;

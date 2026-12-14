@@ -649,6 +649,12 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
         CmdbProfile profile)
     {
         var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Lookups the loops below used to do with FirstOrDefault over the whole list for every row (quadratic at 15,000 employees and up).
+        // The first element matching id and company is kept, exactly what FirstOrDefault returned.
+        var companyId = companyContext.Company.Id;
+        var serviceById = FirstById(world.ApplicationServices, item => item.Id, _ => true);
+        var deviceByIdInCompany = FirstById(world.Devices, item => item.Id, item => item.CompanyId == companyId);
+        var serverByIdInCompany = FirstById(world.Servers, item => item.Id, item => item.CompanyId == companyId);
 
         foreach (var dependency in world.ApplicationDependencies.Where(item => item.CompanyId == companyContext.Company.Id))
         {
@@ -715,7 +721,7 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
 
         foreach (var hosting in world.ApplicationServiceHostings.Where(item => item.CompanyId == companyContext.Company.Id))
         {
-            var service = world.ApplicationServices.FirstOrDefault(item => item.Id == hosting.ApplicationServiceId);
+            serviceById.TryGetValue(hosting.ApplicationServiceId ?? string.Empty, out var service);
             if (service is null || !TryResolveCi(ciBySourceKey, "Application", service.ApplicationId, out var source))
             {
                 continue;
@@ -774,8 +780,7 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
 
         foreach (var installation in world.DeviceSoftwareInstallations)
         {
-            var device = world.Devices.FirstOrDefault(item => item.Id == installation.DeviceId && item.CompanyId == companyContext.Company.Id);
-            if (device is null)
+            if (!deviceByIdInCompany.TryGetValue(installation.DeviceId ?? string.Empty, out var device))
             {
                 continue;
             }
@@ -791,8 +796,7 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
 
         foreach (var installation in world.ServerSoftwareInstallations)
         {
-            var server = world.Servers.FirstOrDefault(item => item.Id == installation.ServerId && item.CompanyId == companyContext.Company.Id);
-            if (server is null)
+            if (!serverByIdInCompany.TryGetValue(installation.ServerId ?? string.Empty, out var server))
             {
                 continue;
             }
@@ -1656,6 +1660,19 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
         });
     }
 
+    /// <summary>First element per id among those that pass the filter (the element FirstOrDefault(id match and filter) would return), ordinal ids.</summary>
+    private static Dictionary<string, T> FirstById<T>(IEnumerable<T> items, Func<T, string?> id, Func<T, bool> keep)
+    {
+        var result = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var item in items)
+        {
+            var key = id(item);
+            if (key is not null && keep(item)) result.TryAdd(key, item);
+        }
+
+        return result;
+    }
+
     private IReadOnlyList<SoftwarePackage> ResolveInstalledSoftwarePackages(SyntheticEnterpriseWorld world, string companyId)
     {
         var usedSoftwareIds = world.DeviceSoftwareInstallations.Select(item => item.SoftwareId)
@@ -1663,10 +1680,16 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // A package counts when some installation of it sits on a device or server of this company. The membership tests are
+        // ordinal on ids and software ids, as the nested Any() scans were.
+        var companyDeviceIds = world.Devices.Where(device => device.CompanyId == companyId).Select(device => device.Id).ToHashSet(StringComparer.Ordinal);
+        var companyServerIds = world.Servers.Where(server => server.CompanyId == companyId).Select(server => server.Id).ToHashSet(StringComparer.Ordinal);
+        var installedInCompany = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var install in world.DeviceSoftwareInstallations) if (install.DeviceId is not null && companyDeviceIds.Contains(install.DeviceId)) installedInCompany.Add(install.SoftwareId);
+        foreach (var install in world.ServerSoftwareInstallations) if (install.ServerId is not null && companyServerIds.Contains(install.ServerId)) installedInCompany.Add(install.SoftwareId);
+
         return world.SoftwarePackages
-            .Where(item => usedSoftwareIds.Contains(item.Id)
-                           && (world.DeviceSoftwareInstallations.Any(install => install.SoftwareId == item.Id && world.Devices.Any(device => device.Id == install.DeviceId && device.CompanyId == companyId))
-                               || world.ServerSoftwareInstallations.Any(install => install.SoftwareId == item.Id && world.Servers.Any(server => server.Id == install.ServerId && server.CompanyId == companyId))))
+            .Where(item => usedSoftwareIds.Contains(item.Id) && installedInCompany.Contains(item.Id))
             .ToList();
     }
 
@@ -1784,7 +1807,22 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
         return ResolvePlatformSupportTeam(context);
     }
 
-    private string? ResolvePlatformBusinessOwner(CompanyContext context)
+    // The platform owner, support team and department are fixed for a company, but were recomputed (a sort over every person) for every configuration item.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CompanyContext, Dictionary<string, string?>> _platformMemo = new();
+
+    private string? Memo(CompanyContext context, string key, Func<string?> compute)
+    {
+        var cache = _platformMemo.GetOrCreateValue(context);
+        lock (cache)
+        {
+            if (!cache.TryGetValue(key, out var value)) { value = compute(); cache[key] = value; }
+            return value;
+        }
+    }
+
+    private string? ResolvePlatformBusinessOwner(CompanyContext context) => Memo(context, "ResolvePlatformBusinessOwner", () => ResolvePlatformBusinessOwnerUncached(context));
+
+    private string? ResolvePlatformBusinessOwnerUncached(CompanyContext context)
         => context.People
             .Where(person => IsTechnologyDepartment(context, person.DepartmentId))
             .OrderByDescending(IsLikelyManager)
@@ -1793,7 +1831,9 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
             .FirstOrDefault()
            ?? context.People.OrderByDescending(IsLikelyManager).Select(person => person.Id).FirstOrDefault();
 
-    private string? ResolvePlatformTechnicalOwner(CompanyContext context)
+    private string? ResolvePlatformTechnicalOwner(CompanyContext context) => Memo(context, "ResolvePlatformTechnicalOwner", () => ResolvePlatformTechnicalOwnerUncached(context));
+
+    private string? ResolvePlatformTechnicalOwnerUncached(CompanyContext context)
         => context.People
             .Where(person => IsTechnologyDepartment(context, person.DepartmentId))
             .OrderBy(person => person.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -1801,7 +1841,9 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
             .FirstOrDefault()
            ?? context.People.Select(person => person.Id).FirstOrDefault();
 
-    private string? ResolvePlatformSupportTeam(CompanyContext context)
+    private string? ResolvePlatformSupportTeam(CompanyContext context) => Memo(context, "ResolvePlatformSupportTeam", () => ResolvePlatformSupportTeamUncached(context));
+
+    private string? ResolvePlatformSupportTeamUncached(CompanyContext context)
         => context.Teams
             .FirstOrDefault(team => team.Name.Contains("Infrastructure", StringComparison.OrdinalIgnoreCase)
                                     || team.Name.Contains("Operations", StringComparison.OrdinalIgnoreCase)
@@ -1809,7 +1851,9 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
                                     || team.Name.Contains("Identity", StringComparison.OrdinalIgnoreCase))?.Id
            ?? context.Teams.FirstOrDefault()?.Id;
 
-    private string? ResolvePlatformDepartmentId(CompanyContext context)
+    private string? ResolvePlatformDepartmentId(CompanyContext context) => Memo(context, "ResolvePlatformDepartmentId", () => ResolvePlatformDepartmentIdUncached(context));
+
+    private string? ResolvePlatformDepartmentIdUncached(CompanyContext context)
         => context.Departments
             .FirstOrDefault(department => department.Name.Contains("Information Technology", StringComparison.OrdinalIgnoreCase)
                                           || department.Name.Contains("Security", StringComparison.OrdinalIgnoreCase)
