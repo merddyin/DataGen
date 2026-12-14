@@ -204,6 +204,19 @@ public record RepositoryProfile
     public bool IncludeDatabases { get; init; } = true;
     public bool IncludeFileShares { get; init; } = true;
     public bool IncludeCollaborationSites { get; init; } = true;
+
+    /// <summary>
+    /// Mean number of additional explicit access control entries on each file share, beyond the baseline department and
+    /// administrator entries (0, the default, adds none and leaves the world unchanged). Each entry is a repository access
+    /// grant with its share and NTFS evidence. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public double ExtraFileShareAceMean { get; init; }
+
+    /// <summary>Fraction of the extra entries granted to a user account instead of a group (default 0.07).</summary>
+    public double ExtraFileShareAceAccountShare { get; init; } = 0.07;
+
+    /// <summary>Fraction of file shares given a heavy tail of extra entries, ten times the mean (default 0.03).</summary>
+    public double ExtraFileShareAceHeavyShareFraction { get; init; } = 0.03;
 }
 
 public record CmdbProfile

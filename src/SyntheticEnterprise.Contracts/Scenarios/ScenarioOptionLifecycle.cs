@@ -60,7 +60,11 @@ public sealed class ScenarioOptionLifecycleRegistry
         new(
             "$.identity.groupNesting",
             "0.15.0",
-            "Opt-in layered, convergent and cyclic security group nesting with one planted membership chain, for scale and traversal testing.")
+            "Opt-in layered, convergent and cyclic security group nesting with one planted membership chain, for scale and traversal testing."),
+        new(
+            "$.repositories.extraFileShareAceMean",
+            "0.15.0",
+            "Opt-in mean number of additional explicit access control entries on each file share, for scale testing of file-share access shape.")
     };
 
     private static readonly ScenarioOptionRetirement[] DefaultRetirements =

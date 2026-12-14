@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 
 public sealed class BasicRepositoryGenerator : IRepositoryGenerator
 {
+    private readonly AccessControlEvidenceIndex _evidenceIndex = new();
     private readonly IIdFactory _idFactory;
     private readonly IRandomSource _randomSource;
 
@@ -62,6 +63,7 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
                 documentFolderPatterns,
                 context.GeneratedAt);
             CreateAccessGrants(world, company, departments, groups, accounts);
+            AddExtraFileShareAces(world, company, groups, accounts, context.Scenario.Repositories);
         }
     }
 
@@ -1121,6 +1123,89 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
         }
     }
 
+    /// <summary>
+    /// Opt-in (0.15.0): extra explicit file-share entries so a share carries a realistic number of access control entries.
+    /// Entries are distinct (principal, share) pairs; groups are chosen hub-first, so a few groups appear on many shares.
+    /// Baseline grants are never changed or removed.
+    /// </summary>
+    private void AddExtraFileShareAces(
+        SyntheticEnterpriseWorld world,
+        Company company,
+        IReadOnlyList<DirectoryGroup> groups,
+        IReadOnlyList<DirectoryAccount> accounts,
+        RepositoryProfile profile)
+    {
+        if (profile.ExtraFileShareAceMean <= 0)
+        {
+            return;
+        }
+
+        const string Domain = "FileShareAcl";
+        var securityGroups = groups.Where(g => g.CompanyId == company.Id && !string.Equals(g.GroupType, "Distribution", StringComparison.OrdinalIgnoreCase)).ToList();
+        var users = accounts.Where(a => a.CompanyId == company.Id && a.AccountType == "User").ToList();
+        if (securityGroups.Count == 0)
+        {
+            return;
+        }
+
+        var rights = new (string Level, string Ntfs)[] { ("Read", "NtfsRead"), ("Modify", "NtfsModify"), ("Read", "NtfsReadAndExecute"), ("FullControl", "NtfsFullControl") };
+        var existing = world.RepositoryAccessGrants.Where(g => g.RepositoryType == "FileShare").Select(g => (g.RepositoryId, g.PrincipalObjectId)).ToHashSet();
+        foreach (var share in world.FileShares.Where(s => s.CompanyId == company.Id))
+        {
+            var heavy = StableHash.GetIndex(Domain, 10_000, [company.Id, share.Id, "heavy"]) < 10_000 * profile.ExtraFileShareAceHeavyShareFraction;
+            var target = (heavy ? 10 : 1) * profile.ExtraFileShareAceMean;
+            // Per-share count: geometric around the target so shares differ, never below one entry.
+            var count = 1;
+            var step = 0;
+            var extraMean = Math.Max(0.0, target - 1);
+            while (step < 4096 && extraMean > 0
+                && StableHash.GetIndex(Domain, 1_000_000, [company.Id, share.Id, "n", step.ToString()]) < 1_000_000 * extraMean / (1 + extraMean))
+            {
+                count++;
+                step++;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var asAccount = users.Count > 0
+                    && StableHash.GetIndex(Domain, 10_000, [company.Id, share.Id, "acct", i.ToString()]) < 10_000 * profile.ExtraFileShareAceAccountShare;
+                string principalId;
+                string principalType;
+                if (asAccount)
+                {
+                    principalId = users[StableHash.GetIndex(Domain, users.Count, [company.Id, share.Id, "u", i.ToString()])].Id;
+                    principalType = "Account";
+                }
+                else
+                {
+                    var pick = Math.Min(
+                        StableHash.GetIndex(Domain, securityGroups.Count, [company.Id, share.Id, "ga", i.ToString()]),
+                        StableHash.GetIndex(Domain, securityGroups.Count, [company.Id, share.Id, "gb", i.ToString()]));
+                    principalId = securityGroups[pick].Id;
+                    principalType = "Group";
+                }
+
+                if (!existing.Add((share.Id, principalId)))
+                {
+                    continue;
+                }
+
+                var right = rights[StableHash.GetIndex(Domain, rights.Length, [company.Id, share.Id, "r", i.ToString()])];
+                var grant = new RepositoryAccessGrant
+                {
+                    Id = _idFactory.Next("RAG"),
+                    RepositoryId = share.Id,
+                    RepositoryType = "FileShare",
+                    PrincipalObjectId = principalId,
+                    PrincipalType = principalType,
+                    AccessLevel = right.Level
+                };
+                world.RepositoryAccessGrants.Add(grant);
+                AddRepositoryAccessEvidence(world, company.Id, grant, right.Ntfs, "NTFS");
+            }
+        }
+    }
+
     private void CreateAccessGrants(
         SyntheticEnterpriseWorld world,
         Company company,
@@ -1652,18 +1737,12 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
         string? inheritanceSourceId = null,
         string? notes = null)
     {
-        if (world.AccessControlEvidence.Any(evidence =>
-                evidence.CompanyId == companyId
-                && string.Equals(evidence.PrincipalObjectId, grant.PrincipalObjectId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.TargetType, grant.RepositoryType, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.TargetId, grant.RepositoryId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.RightName, rightName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.AccessType, accessType, StringComparison.OrdinalIgnoreCase)))
+        if (_evidenceIndex.Contains(world, companyId, grant.PrincipalObjectId, grant.RepositoryType, grant.RepositoryId, rightName, accessType))
         {
             return;
         }
 
-        world.AccessControlEvidence.Add(new AccessControlEvidenceRecord
+        var record = new AccessControlEvidenceRecord
         {
             Id = _idFactory.Next("ACE"),
             CompanyId = companyId,
@@ -1678,7 +1757,9 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             SourceSystem = sourceSystem,
             InheritanceSourceId = inheritanceSourceId,
             Notes = notes
-        });
+        };
+        world.AccessControlEvidence.Add(record);
+        _evidenceIndex.Add(world, record);
     }
 
     private void AddAccessControlEvidence(
@@ -1700,18 +1781,12 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             return;
         }
 
-        if (world.AccessControlEvidence.Any(evidence =>
-                evidence.CompanyId == companyId
-                && string.Equals(evidence.PrincipalObjectId, principalObjectId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.TargetType, targetType, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.TargetId, targetId, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.RightName, rightName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(evidence.AccessType, accessType, StringComparison.OrdinalIgnoreCase)))
+        if (_evidenceIndex.Contains(world, companyId, principalObjectId, targetType, targetId, rightName, accessType))
         {
             return;
         }
 
-        world.AccessControlEvidence.Add(new AccessControlEvidenceRecord
+        var record = new AccessControlEvidenceRecord
         {
             Id = _idFactory.Next("ACE"),
             CompanyId = companyId,
@@ -1726,7 +1801,9 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             SourceSystem = sourceSystem,
             InheritanceSourceId = inheritanceSourceId,
             Notes = notes
-        });
+        };
+        world.AccessControlEvidence.Add(record);
+        _evidenceIndex.Add(world, record);
     }
 
     private static DirectoryGroup? FindDepartmentGroup(

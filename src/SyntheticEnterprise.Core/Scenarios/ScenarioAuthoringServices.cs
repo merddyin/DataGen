@@ -1042,6 +1042,18 @@ public sealed class ScenarioValidator : IScenarioValidator
                 $"AccountOwnershipConditionCount must be between 0 and {IdentityProfile.MaximumAccountOwnershipConditionCount}."));
         }
 
+        var repositories = resolved.Repositories;
+        if (repositories.ExtraFileShareAceMean < 0
+            || repositories.ExtraFileShareAceAccountShare < 0 || repositories.ExtraFileShareAceAccountShare > 1
+            || repositories.ExtraFileShareAceHeavyShareFraction < 0 || repositories.ExtraFileShareAceHeavyShareFraction > 1)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "repositories-file-share-aces",
+                ScenarioValidationSeverity.Error,
+                "$.repositories.extraFileShareAceMean",
+                "ExtraFileShareAceMean cannot be negative; ExtraFileShareAceAccountShare and ExtraFileShareAceHeavyShareFraction must be between 0 and 1."));
+        }
+
         var nesting = resolved.Identity.GroupNesting;
         if (nesting is not null)
         {
