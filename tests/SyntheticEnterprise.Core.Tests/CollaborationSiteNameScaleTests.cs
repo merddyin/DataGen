@@ -17,14 +17,17 @@ public sealed class CollaborationSiteNameScaleTests
     [Fact]
     public async Task Many_Sites_In_One_Department_Finish_With_Unique_Names()
     {
-        SyntheticEnterpriseWorld? world = null;
-        var worker = Task.Run(() => world = Generate(siteCount: 600));
+        var worker = Task.Run(() => Generate(siteCount: 600));
 
-        var finished = await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(60))) == worker;
-        Assert.True(finished, "site generation did not finish within 60 s (name search looping)");
-        await worker;
-        Assert.NotNull(world);
-        Assert.Equal(600, world!.CollaborationSites.Count);
+        if (await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(60))) != worker)
+        {
+            // Generation cannot be cancelled; observe a late fault so it never surfaces as an unobserved task exception.
+            _ = worker.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            Assert.Fail("site generation did not finish within 60 s (name search looping)");
+        }
+
+        var world = await worker;
+        Assert.Equal(600, world.CollaborationSites.Count);
         Assert.Equal(world.CollaborationSites.Count, world.CollaborationSites.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
