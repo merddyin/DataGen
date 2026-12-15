@@ -108,7 +108,7 @@ public record IdentityProfile
     /// <summary>
     /// Deep, convergent group nesting for scale and traversal testing. <see langword="null"/>, the
     /// default, adds nothing: a world generated without it is byte-identical to one generated before
-    /// the option existed. Introduced in 0.15.0 (unreleased).
+    /// the option existed. Introduced in 0.15.0.
     /// </summary>
     public GroupNestingProfile? GroupNesting { get; init; }
 }
@@ -211,7 +211,7 @@ public record RepositoryProfile
     /// <summary>
     /// Mean number of additional explicit access control entries on each file share, beyond the baseline department and
     /// administrator entries (0, the default, adds none and leaves the world unchanged). Each entry is a repository access
-    /// grant with its share and NTFS evidence. Introduced in 0.15.0 (unreleased).
+    /// grant with its share and NTFS evidence. Introduced in 0.15.0.
     /// </summary>
     public double ExtraFileShareAceMean { get; init; }
 
@@ -240,7 +240,7 @@ public record ObservedDataProfile
 
     /// <summary>
     /// Opt-in incomplete collection: keeps only a fraction of the relationship rows a complete collection would hold, the way a real
-    /// estate's collected graph is sparser than the estate. <see langword="null"/>, the default, keeps everything. Introduced in 0.15.0 (unreleased).
+    /// estate's collected graph is sparser than the estate. <see langword="null"/>, the default, keeps everything. Introduced in 0.15.0.
     /// </summary>
     public CollectionCoverageProfile? CollectionCoverage { get; init; }
 }
