@@ -302,7 +302,8 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                     ["is_transitive"] = trust.IsTransitive,
                     ["selective_authentication"] = trust.SelectiveAuthentication
                 },
-                SortKeySelector = trust => trust.Id
+                SortKeySelector = trust => trust.Id,
+                OmitWhenEmpty = true
             },
             new EntityTableDescriptor<ActiveDirectorySiteLinkMembership>
             {

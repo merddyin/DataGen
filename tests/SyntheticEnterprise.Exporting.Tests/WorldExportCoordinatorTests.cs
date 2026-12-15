@@ -1259,6 +1259,35 @@ public sealed class WorldExportCoordinatorTests
         }
     }
 
+    // dtj58.2 / DataGen PR 19: a table that belongs to an opt-in option is not written when the world has no rows for it, so a world
+    // generated without the option exports exactly the files 0.15.0 wrote and its content hashes do not move.
+    [Fact]
+    public void Export_Omits_The_Directory_Trusts_Table_When_There_Are_No_Trusts_And_Writes_It_When_There_Are()
+    {
+        foreach (var withTrust in new[] { false, true })
+        {
+            var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var coordinator = new WorldExportCoordinator(
+                    new NormalizedEntityTableProvider(), new NormalizedLinkTableProvider(), new JsonArtifactWriter(),
+                    new ExportManifestBuilder(), new ExportSummaryBuilder(), new ExportPathResolver());
+                var world = new SyntheticEnterpriseWorld { Companies = { new Company { Id = "CO-001", Name = "Contoso", PrimaryDomain = "contoso.test" } } };
+                if (withTrust) { world.DirectoryTrusts.Add(new DirectoryTrust { Id = "TRU-001", SourceIdentityStoreId = "IDS-001", TargetIdentityStoreId = "IDS-002" }); }
+                var manifest = coordinator.Export(
+                    new GenerationResult { World = world, Statistics = new GenerationStatistics { } },
+                    new ExportRequest { Format = ExportSerializationFormat.Json, OutputPath = temp, IncludeManifest = true, IncludeSummary = true });
+                var file = Path.Combine(manifest.OutputPath, "entities", "directory_trusts.json");
+                Assert.Equal(withTrust, manifest.Artifacts.Any(a => a.LogicalName == "directory_trusts"));
+                Assert.Equal(withTrust, File.Exists(file));
+                Assert.Contains(manifest.Artifacts, a => a.LogicalName == "companies");   // instrument: the manifest does list tables
+                if (withTrust) { Assert.Contains("TRU-001", File.ReadAllText(file)); }
+            }
+            finally { Directory.Delete(temp, true); }
+        }
+    }
+
     [Fact]
     public void Export_Writes_Active_Directory_Site_And_Subnet_Artifacts()
     {
