@@ -148,7 +148,7 @@ public sealed class ShapeOptionTests
     [Theory]
     [InlineData(-0.1, 1000, 0, 0, "repositories-broad-group-grants")]
     [InlineData(1.1, 1000, 0, 0, "repositories-broad-group-grants")]
-    [InlineData(0.5, 0, 0, 0, "repositories-broad-group-grants")]
+    [InlineData(0.5, 0, 0, 0, "repositories-broad-group-minimum-members")]
     [InlineData(0, 1000, -1, 0, "identity-organizational-unit-depth")]
     [InlineData(0, 1000, 25, 0, "identity-organizational-unit-depth")]
     [InlineData(0, 1000, 0, -1, "identity-inter-forest-trusts")]
@@ -159,14 +159,14 @@ public sealed class ShapeOptionTests
         Assert.Contains(result.Messages, m => m.Code == code);
         // the message names the field that is wrong, not its neighbour
         var path = result.Messages.Single(m => m.Code == code).Path;
-        Assert.Equal(code switch { "repositories-broad-group-grants" => "$.repositories.broadGroupShareGrantFraction", "identity-organizational-unit-depth" => "$.identity.organizationalUnitDepth", _ => "$.identity.interForestTrustCount" }, path);
+        Assert.Equal(code switch { "repositories-broad-group-grants" => "$.repositories.broadGroupShareGrantFraction", "repositories-broad-group-minimum-members" => "$.repositories.broadGroupShareGrantMinimumMembers", "identity-organizational-unit-depth" => "$.identity.organizationalUnitDepth", _ => "$.identity.interForestTrustCount" }, path);
     }
 
     [Fact]
     public void Validator_Accepts_Sane_Values()
     {
         var result = Validate(new RepositoryProfile { BroadGroupShareGrantFraction = 0.6, BroadGroupShareGrantMinimumMembers = 100000 }, new IdentityProfile { OrganizationalUnitDepth = 12, InterForestTrustCount = 2 });
-        Assert.DoesNotContain(result.Messages, m => m.Code is "repositories-broad-group-grants" or "identity-organizational-unit-depth" or "identity-inter-forest-trusts");
+        Assert.DoesNotContain(result.Messages, m => m.Code is "repositories-broad-group-grants" or "repositories-broad-group-minimum-members" or "identity-organizational-unit-depth" or "identity-inter-forest-trusts");
     }
 
     // ---------------------------------------------------------------- helpers

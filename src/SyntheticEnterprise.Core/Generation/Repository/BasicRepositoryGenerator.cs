@@ -1220,7 +1220,7 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
     {
         if (profile.BroadGroupShareGrantFraction <= 0) { return; }
         const string Domain = "BroadGroupShareGrant";
-        var directMembers = world.GroupMemberships.GroupBy(m => m.GroupId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var directMembers = DirectMemberCounts(world);
         var broad = groups
             .Where(g => g.CompanyId == company.Id && !string.Equals(g.GroupType, "Distribution", StringComparison.OrdinalIgnoreCase)
                 && directMembers.GetValueOrDefault(g.Id) >= profile.BroadGroupShareGrantMinimumMembers)
@@ -1228,8 +1228,10 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             .ToList();
         if (broad.Count == 0) { return; }
 
-        var existing = world.RepositoryAccessGrants.Where(g => g.RepositoryType == "FileShare").Select(g => (g.RepositoryId, g.PrincipalObjectId)).ToHashSet();
-        foreach (var share in world.FileShares.Where(s => s.CompanyId == company.Id))
+        var companyShares = world.FileShares.Where(s => s.CompanyId == company.Id).ToList();
+        var shareIds = companyShares.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var existing = world.RepositoryAccessGrants.Where(g => g.RepositoryType == "FileShare" && shareIds.Contains(g.RepositoryId)).Select(g => (g.RepositoryId, g.PrincipalObjectId)).ToHashSet();
+        foreach (var share in companyShares)
         {
             if (StableHash.GetIndex(Domain, 1_000_000, [company.Id, share.Id, "pick"]) >= 1_000_000 * profile.BroadGroupShareGrantFraction) { continue; }
             var group = broad[StableHash.GetIndex(Domain, broad.Count, [company.Id, share.Id, "group"])];
@@ -1246,6 +1248,22 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
             world.RepositoryAccessGrants.Add(grant);
             AddRepositoryAccessEvidence(world, company.Id, grant, "NtfsRead", "NTFS");
         }
+    }
+
+    // Direct member counts of every group, built once per world: group memberships are complete before repository generation starts, and this
+    // method runs once per company, so rebuilding the table for each company would rescan every membership each time.
+    private SyntheticEnterpriseWorld? _directMemberWorld;
+    private Dictionary<string, int>? _directMemberCounts;
+
+    private Dictionary<string, int> DirectMemberCounts(SyntheticEnterpriseWorld world)
+    {
+        if (!ReferenceEquals(_directMemberWorld, world) || _directMemberCounts is null)
+        {
+            _directMemberCounts = world.GroupMemberships.GroupBy(m => m.GroupId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            _directMemberWorld = world;
+        }
+
+        return _directMemberCounts;
     }
 
     private void CreateAccessGrants(
