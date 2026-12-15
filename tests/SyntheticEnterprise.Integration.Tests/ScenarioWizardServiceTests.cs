@@ -336,6 +336,47 @@ public sealed class ScenarioWizardServiceTests
         Assert.Equal(@"C:\temp\scenario.json", result.OutputPath);
     }
 
+    // Pre-existing data loss: the wizard rebuilt the identity, infrastructure, repository and observed-data profiles from the fields it asks about,
+    // so editing a scenario silently dropped every option the wizard does not ask about (group nesting, ownership conditions, file share ACE
+    // density, collection coverage, the management observation settings).
+    [Fact]
+    public void Run_Keeps_The_Profile_Options_The_Wizard_Does_Not_Ask_About_When_Editing_A_Scenario()
+    {
+        var existing = new ScenarioEnvelope
+        {
+            Name = "Hidden Options",
+            Description = "Options the wizard does not ask about.",
+            Template = ScenarioTemplateKind.HealthcareNetwork,
+            CompanyCount = 2,
+            IndustryProfile = "Healthcare",
+            GeographyProfile = "North-America",
+            EmployeeSize = new SizeBand { Minimum = 1200, Maximum = 2200 },
+            Identity = new IdentityProfile
+            {
+                AccountOwnershipConditionCount = 4,
+                GroupNesting = new GroupNestingProfile { TierCount = 8, CycleCount = 50, ChainHops = 25 },
+            },
+            Infrastructure = new InfrastructureProfile { IncludeRepresentativeManagementObservations = true, RepresentativeManagementObservationCount = 33, ManagementObservationPopulationCoveragePercentage = 60 },
+            Repositories = new RepositoryProfile { ExtraFileShareAceMean = 7, ExtraFileShareAceAccountShare = 0.2, ExtraFileShareAceHeavyShareFraction = 0.1 },
+            ObservedData = new ObservedDataProfile { CollectionCoverage = new CollectionCoverageProfile { SoftwareInstallationKeep = 0.4 } },
+            OfficeCount = 6,
+        };
+        var prompter = new FakeScenarioWizardPrompter
+        {
+            SelectedOverlays = Array.Empty<ScenarioOverlayKind>(),
+            TextResponses = { ["Scenario name"] = "Hidden Options", ["Scenario description"] = "Options the wizard does not ask about.", ["Industry profile"] = "Healthcare", ["Geography profile"] = "North-America" },
+            IntResponses = { ["Company count"] = 2, ["Minimum employee count"] = 1200, ["Maximum employee count"] = 2200, ["Office count"] = 6 },
+            BoolResponses = { ["Configure external plugins"] = false, ["Use this scenario?"] = true },
+        };
+        var result = new ScenarioWizardService(new ScenarioTemplateRegistry(), new ScenarioTemplateRegistry(), new ScenarioValidator(), prompter).Run(existing);
+
+        Assert.Equal(4, result.Scenario.Identity!.AccountOwnershipConditionCount);
+        Assert.Equal(50, result.Scenario.Identity.GroupNesting!.CycleCount);
+        Assert.Equal((true, 33, 60), (result.Scenario.Infrastructure!.IncludeRepresentativeManagementObservations, result.Scenario.Infrastructure.RepresentativeManagementObservationCount, result.Scenario.Infrastructure.ManagementObservationPopulationCoveragePercentage));
+        Assert.Equal((7d, 0.2, 0.1), (result.Scenario.Repositories!.ExtraFileShareAceMean, result.Scenario.Repositories.ExtraFileShareAceAccountShare, result.Scenario.Repositories.ExtraFileShareAceHeavyShareFraction));
+        Assert.Equal(0.4, result.Scenario.ObservedData!.CollectionCoverage!.SoftwareInstallationKeep);
+    }
+
     [Fact]
     public void Run_Can_Edit_Existing_Scenario_Envelope()
     {

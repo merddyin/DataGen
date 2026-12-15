@@ -467,17 +467,14 @@ public sealed class ScenarioWizardService
         var identity = scenario.Identity ?? new IdentityProfile();
         return CloneScenario(
             scenario,
-            identity: new IdentityProfile
+            // 'with', not a new profile: an option this step does not ask about must survive an edit
+            identity: identity with
             {
                 IncludeHybridDirectory = _prompter.PromptBool("Include hybrid directory", identity.IncludeHybridDirectory),
                 IncludeM365StyleGroups = _prompter.PromptBool("Include Microsoft 365 style groups", identity.IncludeM365StyleGroups),
-                IncludeAdministrativeTiers = identity.IncludeAdministrativeTiers,
                 IncludeEnvironmentDefaults = _prompter.PromptBool("Include pre-existing AD/tenant defaults", identity.IncludeEnvironmentDefaults),
                 IncludeExternalWorkforce = _prompter.PromptBool("Include external workforce", identity.IncludeExternalWorkforce),
                 IncludeB2BGuests = _prompter.PromptBool("Include Entra B2B guests", identity.IncludeB2BGuests),
-                ContractorRatio = identity.ContractorRatio,
-                ManagedServiceProviderRatio = identity.ManagedServiceProviderRatio,
-                GuestUserRatio = identity.GuestUserRatio,
                 StaleAccountRate = _prompter.PromptDouble("Stale account rate", identity.StaleAccountRate, 0, 1)
             });
     }
@@ -487,7 +484,7 @@ public sealed class ScenarioWizardService
         var applications = scenario.Applications ?? new ApplicationProfile();
         return CloneScenario(
             scenario,
-            applications: new ApplicationProfile
+            applications: applications with
             {
                 IncludeApplications = _prompter.PromptBool("Include applications", applications.IncludeApplications),
                 BaseApplicationCount = _prompter.PromptInt("Base application count", applications.BaseApplicationCount, 0),
@@ -501,7 +498,7 @@ public sealed class ScenarioWizardService
         var infrastructure = scenario.Infrastructure ?? new InfrastructureProfile();
         return CloneScenario(
             scenario,
-            infrastructure: new InfrastructureProfile
+            infrastructure: infrastructure with
             {
                 IncludeServers = _prompter.PromptBool("Include servers", infrastructure.IncludeServers),
                 IncludeWorkstations = _prompter.PromptBool("Include workstations", infrastructure.IncludeWorkstations),
@@ -515,7 +512,7 @@ public sealed class ScenarioWizardService
         var repositories = scenario.Repositories ?? new RepositoryProfile();
         return CloneScenario(
             scenario,
-            repositories: new RepositoryProfile
+            repositories: repositories with
             {
                 IncludeDatabases = _prompter.PromptBool("Include databases", repositories.IncludeDatabases),
                 IncludeFileShares = _prompter.PromptBool("Include file shares", repositories.IncludeFileShares),
@@ -535,7 +532,7 @@ public sealed class ScenarioWizardService
 
         return CloneScenario(
             scenario,
-            cmdb: new CmdbProfile
+            cmdb: cmdb with
             {
                 IncludeConfigurationManagement = _prompter.PromptBool("Include configuration management", cmdb.IncludeConfigurationManagement),
                 IncludeBusinessServices = _prompter.PromptBool("Include business services", cmdb.IncludeBusinessServices),
@@ -552,7 +549,7 @@ public sealed class ScenarioWizardService
         var observedData = scenario.ObservedData ?? new ObservedDataProfile();
         return CloneScenario(
             scenario,
-            observedData: new ObservedDataProfile
+            observedData: observedData with
             {
                 IncludeObservedViews = _prompter.PromptBool("Include observed views", observedData.IncludeObservedViews),
                 CoverageRatio = _prompter.PromptDouble("Observed data coverage ratio", observedData.CoverageRatio, 0, 1)
