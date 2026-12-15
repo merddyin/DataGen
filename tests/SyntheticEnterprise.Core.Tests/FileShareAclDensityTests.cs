@@ -42,6 +42,26 @@ public sealed class FileShareAclDensityTests
         Assert.Equal(grants.Length, grants.Select(g => (g.RepositoryId, g.PrincipalObjectId)).Distinct().Count());
     }
 
+    // Copilot (DataGen PR #12): a mean below one used to give every share one extra entry, so 0.3 behaved like 1.
+    [Fact]
+    public void A_Mean_Below_One_Adds_About_That_Many_Entries_Per_Share_Not_One_Each()
+    {
+        const double fractional = 0.3;
+        long shares = 0, extra = 0;
+        for (var seed = 1; seed <= 12; seed++)
+        {
+            var baseline = Generate(0, seed: seed);
+            var world = Generate(fractional, seed: seed);
+            shares += world.FileShares.Count;
+            extra += world.RepositoryAccessGrants.Count(g => g.RepositoryType == "FileShare")
+                - baseline.RepositoryAccessGrants.Count(g => g.RepositoryType == "FileShare");
+        }
+
+        Assert.True(shares >= 50, $"instrument: enough shares to measure a mean ({shares})");
+        var perShare = (double)extra / shares;
+        Assert.True(perShare > fractional * 0.5 && perShare < fractional * 1.6, $"extra entries per share: {perShare:F3} for a mean of {fractional}");
+    }
+
     [Fact]
     public void Every_Added_Grant_Names_A_Real_Principal_And_Has_Ntfs_Evidence()
     {

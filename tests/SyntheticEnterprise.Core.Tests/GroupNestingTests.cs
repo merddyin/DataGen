@@ -152,6 +152,14 @@ public sealed class GroupNestingTests
         Assert.Contains(result.Messages, message => message.Code == "identity-group-nesting");
     }
 
+    // Copilot (DataGen PR #12): with no tiers, ExtraParentsMean alone cannot be honoured either.
+    [Fact]
+    public void Validator_Rejects_ExtraParentsMean_Without_Tiers()
+    {
+        var result = Validate(new GroupNestingProfile { TierCount = 0, ExtraParentsMean = 2 });
+        Assert.Contains(result.Messages, message => message.Code == "identity-group-nesting" && message.Severity == ScenarioValidationSeverity.Error);
+    }
+
     [Fact]
     public void Validator_Accepts_A_Sane_Profile_And_An_Absent_One()
     {

@@ -1154,8 +1154,12 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
         {
             var heavy = StableHash.GetIndex(Domain, 10_000, [company.Id, share.Id, "heavy"]) < 10_000 * profile.ExtraFileShareAceHeavyShareFraction;
             var target = (heavy ? 10 : 1) * profile.ExtraFileShareAceMean;
-            // Per-share count: geometric around the target so shares differ, never below one entry.
-            var count = 1;
+            // Per-share count with mean equal to the target. At or above one: one entry plus a geometric number with mean
+            // (target - 1), so shares differ. Below one: one entry with probability equal to the target, else none, so a
+            // fractional mean is honoured rather than rounded up to one per share (Copilot, DataGen PR #12).
+            var count = target >= 1
+                ? 1
+                : StableHash.GetIndex(Domain, 1_000_000, [company.Id, share.Id, "frac"]) < 1_000_000 * target ? 1 : 0;
             var step = 0;
             var extraMean = Math.Max(0.0, target - 1);
             while (step < 4096 && extraMean > 0

@@ -1080,7 +1080,7 @@ public sealed class ScenarioValidator : IScenarioValidator
                     ? "GroupsPerThousandPeople, ExtraParentsMean and AccountMembershipsMean cannot be negative."
                 : nesting.TierCount == 0
                   && (nesting.ChainHops > 0 || nesting.CycleCount > 0 || nesting.DiamondCount > 0
-                      || nesting.GroupsPerThousandPeople > 0 || nesting.AccountMembershipsMean > 0)
+                      || nesting.GroupsPerThousandPeople > 0 || nesting.ExtraParentsMean > 0 || nesting.AccountMembershipsMean > 0)
                     ? "TierCount must be at least 1 when any other group nesting value is set."
                 : (nesting.DiamondCount > 0 && nesting.TierCount < 3)
                     ? "DiamondCount needs at least 3 tiers."
