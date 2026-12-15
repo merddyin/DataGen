@@ -56,7 +56,19 @@ public sealed class ScenarioOptionLifecycleRegistry
         new(
             "$.identity.accountOwnershipConditionCount",
             "0.13.0",
-            "Number of times each documented directory account ownership condition is emitted per company.")
+            "Number of times each documented directory account ownership condition is emitted per company."),
+        new(
+            "$.identity.groupNesting",
+            "0.15.0",
+            "Opt-in layered, convergent and cyclic security group nesting with one planted membership chain, for scale and traversal testing."),
+        new(
+            "$.repositories.extraFileShareAceMean",
+            "0.15.0",
+            "Opt-in mean number of additional explicit access control entries on each file share, for scale testing of file-share access shape."),
+        new(
+            "$.observedData.collectionCoverage",
+            "0.15.0",
+            "Opt-in incomplete collection: keeps only a stated fraction of installation, membership and administration rows, to model a sparser collected graph.")
     };
 
     private static readonly ScenarioOptionRetirement[] DefaultRetirements =

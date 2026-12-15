@@ -104,6 +104,51 @@ public record IdentityProfile
     /// count.
     /// </summary>
     public int AccountOwnershipConditionCount { get; init; }
+
+    /// <summary>
+    /// Deep, convergent group nesting for scale and traversal testing. <see langword="null"/>, the
+    /// default, adds nothing: a world generated without it is byte-identical to one generated before
+    /// the option existed. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public GroupNestingProfile? GroupNesting { get; init; }
+}
+
+/// <summary>
+/// Adds a layered population of nested security groups on top of the baseline groups. The counts
+/// (<see cref="TierCount"/>, <see cref="CycleCount"/>, <see cref="DiamondCount"/>, <see cref="ChainHops"/> and the
+/// number of groups that <see cref="GroupsPerThousandPeople"/> asks for) are exact targets. The two mean values
+/// (<see cref="ExtraParentsMean"/>, <see cref="AccountMembershipsMean"/>) are averages: each group or account draws
+/// its own number from a stable hash of its generated id. The same seed therefore always gives the same world,
+/// while another seed gives a different arrangement of the same size. All values default to zero, which is off.
+/// </summary>
+public record GroupNestingProfile
+{
+    public const int MaximumTierCount = 32;
+    public const int MaximumChainHops = 64;
+
+    /// <summary>Number of nesting tiers (0 = off). Tier 0 holds accounts; each group nests into tiers above it.</summary>
+    public int TierCount { get; init; }
+
+    /// <summary>Additional nested groups, per thousand people in the company.</summary>
+    public double GroupsPerThousandPeople { get; init; }
+
+    /// <summary>Mean number of parents beyond the first that each nested group joins (at most eight extra per group).</summary>
+    public double ExtraParentsMean { get; init; }
+
+    /// <summary>Mean direct memberships each user account holds in tier 0 groups.</summary>
+    public double AccountMembershipsMean { get; init; }
+
+    /// <summary>Disjoint three-group membership loops (a in b in c in a) added per company.</summary>
+    public int CycleCount { get; init; }
+
+    /// <summary>Convergent diamonds (one group in three groups that all sit in one group) added per company.</summary>
+    public int DiamondCount { get; init; }
+
+    /// <summary>
+    /// Length of one planted chain of groups, each a member of the next, with a user account at the foot.
+    /// The chain is exactly this many membership hops from the account to its top group.
+    /// </summary>
+    public int ChainHops { get; init; }
 }
 
 public record ApplicationProfile
@@ -162,6 +207,19 @@ public record RepositoryProfile
     public bool IncludeDatabases { get; init; } = true;
     public bool IncludeFileShares { get; init; } = true;
     public bool IncludeCollaborationSites { get; init; } = true;
+
+    /// <summary>
+    /// Mean number of additional explicit access control entries on each file share, beyond the baseline department and
+    /// administrator entries (0, the default, adds none and leaves the world unchanged). Each entry is a repository access
+    /// grant with its share and NTFS evidence. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public double ExtraFileShareAceMean { get; init; }
+
+    /// <summary>Fraction of the extra entries granted to a user account instead of a group (default 0.07).</summary>
+    public double ExtraFileShareAceAccountShare { get; init; } = 0.07;
+
+    /// <summary>Fraction of file shares given a heavy tail of extra entries, ten times the mean (default 0.03).</summary>
+    public double ExtraFileShareAceHeavyShareFraction { get; init; } = 0.03;
 }
 
 public record CmdbProfile
@@ -179,6 +237,26 @@ public record ObservedDataProfile
 {
     public bool IncludeObservedViews { get; init; } = true;
     public double CoverageRatio { get; init; } = 0.7;
+
+    /// <summary>
+    /// Opt-in incomplete collection: keeps only a fraction of the relationship rows a complete collection would hold, the way a real
+    /// estate's collected graph is sparser than the estate. <see langword="null"/>, the default, keeps everything. Introduced in 0.15.0 (unreleased).
+    /// </summary>
+    public CollectionCoverageProfile? CollectionCoverage { get; init; }
+}
+
+/// <summary>
+/// Fractions of relationship rows kept (1 keeps all, 0 drops all). A row is kept or dropped by a stable hash of its id, so the same
+/// scenario and seed always keep the same rows. Group-in-group memberships are never dropped, and memberships of a group with at least
+/// <see cref="ProtectGroupsWithAtLeastMembers"/> members are never dropped, so nesting and very large groups survive sparsification.
+/// </summary>
+public record CollectionCoverageProfile
+{
+    public double SoftwareInstallationKeep { get; init; } = 1.0;
+    public double GroupMembershipKeep { get; init; } = 1.0;
+    public double EndpointAdministrativeAssignmentKeep { get; init; } = 1.0;
+    public double EndpointLocalGroupMemberKeep { get; init; } = 1.0;
+    public int ProtectGroupsWithAtLeastMembers { get; init; } = 1000;
 }
 
 public record TimelineProfile

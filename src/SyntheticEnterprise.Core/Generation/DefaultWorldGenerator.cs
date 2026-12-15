@@ -80,6 +80,7 @@ public sealed class DefaultWorldGenerator : IWorldGenerator
 
         var qualityAuditResult = _worldQualityAuditService.Audit(world);
         warnings.AddRange(qualityAuditResult.Warnings);
+        CollectionCoverageApplier.Apply(world, context.Scenario.ObservedData.CollectionCoverage);
         var temporalResult = _temporalSimulationService.Generate(context, world);
 
         var statistics = new GenerationStatistics

@@ -1042,6 +1042,59 @@ public sealed class ScenarioValidator : IScenarioValidator
                 $"AccountOwnershipConditionCount must be between 0 and {IdentityProfile.MaximumAccountOwnershipConditionCount}."));
         }
 
+        var coverage = resolved.ObservedData.CollectionCoverage;
+        if (coverage is not null
+            && (new[] { coverage.SoftwareInstallationKeep, coverage.GroupMembershipKeep, coverage.EndpointAdministrativeAssignmentKeep, coverage.EndpointLocalGroupMemberKeep }.Any(v => v < 0 || v > 1)
+                || coverage.ProtectGroupsWithAtLeastMembers < 1))
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "observed-data-collection-coverage",
+                ScenarioValidationSeverity.Error,
+                "$.observedData.collectionCoverage",
+                "Every keep fraction must be between 0 and 1 and ProtectGroupsWithAtLeastMembers must be at least 1."));
+        }
+
+        var repositories = resolved.Repositories;
+        if (repositories.ExtraFileShareAceMean < 0
+            || repositories.ExtraFileShareAceAccountShare < 0 || repositories.ExtraFileShareAceAccountShare > 1
+            || repositories.ExtraFileShareAceHeavyShareFraction < 0 || repositories.ExtraFileShareAceHeavyShareFraction > 1)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "repositories-file-share-aces",
+                ScenarioValidationSeverity.Error,
+                "$.repositories.extraFileShareAceMean",
+                "ExtraFileShareAceMean cannot be negative; ExtraFileShareAceAccountShare and ExtraFileShareAceHeavyShareFraction must be between 0 and 1."));
+        }
+
+        var nesting = resolved.Identity.GroupNesting;
+        if (nesting is not null)
+        {
+            var nestingProblem =
+                nesting.TierCount < 0 || nesting.TierCount > GroupNestingProfile.MaximumTierCount
+                    ? $"TierCount must be between 0 and {GroupNestingProfile.MaximumTierCount}."
+                : nesting.ChainHops < 0 || nesting.ChainHops > GroupNestingProfile.MaximumChainHops
+                    ? $"ChainHops must be between 0 and {GroupNestingProfile.MaximumChainHops}."
+                : nesting.CycleCount < 0 || nesting.DiamondCount < 0
+                    ? "CycleCount and DiamondCount cannot be negative."
+                : nesting.GroupsPerThousandPeople < 0 || nesting.ExtraParentsMean < 0 || nesting.AccountMembershipsMean < 0
+                    ? "GroupsPerThousandPeople, ExtraParentsMean and AccountMembershipsMean cannot be negative."
+                : nesting.TierCount == 0
+                  && (nesting.ChainHops > 0 || nesting.CycleCount > 0 || nesting.DiamondCount > 0
+                      || nesting.GroupsPerThousandPeople > 0 || nesting.ExtraParentsMean > 0 || nesting.AccountMembershipsMean > 0)
+                    ? "TierCount must be at least 1 when any other group nesting value is set."
+                : (nesting.DiamondCount > 0 && nesting.TierCount < 3)
+                    ? "DiamondCount needs at least 3 tiers."
+                    : null;
+            if (nestingProblem is not null)
+            {
+                messages.Add(new ScenarioValidationMessage(
+                    "identity-group-nesting",
+                    ScenarioValidationSeverity.Error,
+                    "$.identity.groupNesting",
+                    nestingProblem));
+            }
+        }
+
         // The conditions are built from people and shared mailboxes the company already has, and
         // several of them consume a person each, so the option is only feasible where the largest
         // company holds enough employees and at least one shared mailbox to attach access to.

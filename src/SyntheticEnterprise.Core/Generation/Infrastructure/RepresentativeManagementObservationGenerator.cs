@@ -836,6 +836,11 @@ internal static class RepresentativeManagementObservationGenerator
         operatingSystem.StartsWith("macOS", StringComparison.OrdinalIgnoreCase) ? "macOS" :
         "Linux";
 
+    // Ordinal, like the Any() scans these replace; the index keeps itself current with whatever other generators append.
+    private static readonly AppendOnlyKeyIndex<ServerSoftwareInstallation> ServerInstalls = new(i => InstallKey(i.ServerId, i.SoftwareId));
+    private static readonly AppendOnlyKeyIndex<DeviceSoftwareInstallation> DeviceInstalls = new(i => InstallKey(i.DeviceId, i.SoftwareId));
+    private static string InstallKey(string? owner, string? software) => (owner ?? string.Empty) + "\u001f" + (software ?? string.Empty);
+
     private static void AddInstallation(
         SyntheticEnterpriseWorld world,
         IIdFactory idFactory,
@@ -845,14 +850,12 @@ internal static class RepresentativeManagementObservationGenerator
     {
         if (endpointType == "Server")
         {
-            if (world.ServerSoftwareInstallations.Any(installation =>
-                    installation.ServerId == endpointId
-                    && installation.SoftwareId == softwareId))
+            if (ServerInstalls.Contains(world.ServerSoftwareInstallations, InstallKey(endpointId, softwareId)))
             {
                 return;
             }
 
-            world.ServerSoftwareInstallations.Add(new ServerSoftwareInstallation
+            ServerInstalls.Add(world.ServerSoftwareInstallations, new ServerSoftwareInstallation
             {
                 Id = idFactory.Next("SSI"),
                 ServerId = endpointId,
@@ -861,14 +864,12 @@ internal static class RepresentativeManagementObservationGenerator
             return;
         }
 
-        if (world.DeviceSoftwareInstallations.Any(installation =>
-                installation.DeviceId == endpointId
-                && installation.SoftwareId == softwareId))
+        if (DeviceInstalls.Contains(world.DeviceSoftwareInstallations, InstallKey(endpointId, softwareId)))
         {
             return;
         }
 
-        world.DeviceSoftwareInstallations.Add(new DeviceSoftwareInstallation
+        DeviceInstalls.Add(world.DeviceSoftwareInstallations, new DeviceSoftwareInstallation
         {
             Id = idFactory.Next("DSI"),
             DeviceId = endpointId,
