@@ -15,12 +15,14 @@ namespace SyntheticEnterprise.Core.Tests;
 public sealed class CollaborationSiteNameScaleTests
 {
     [Fact]
-    public void Many_Sites_In_One_Department_Finish_With_Unique_Names()
+    public async Task Many_Sites_In_One_Department_Finish_With_Unique_Names()
     {
         SyntheticEnterpriseWorld? world = null;
         var worker = Task.Run(() => world = Generate(siteCount: 600));
 
-        Assert.True(worker.Wait(TimeSpan.FromSeconds(60)), "site generation did not finish within 60 s (name search looping)");
+        var finished = await Task.WhenAny(worker, Task.Delay(TimeSpan.FromSeconds(60))) == worker;
+        Assert.True(finished, "site generation did not finish within 60 s (name search looping)");
+        await worker;
         Assert.NotNull(world);
         Assert.Equal(600, world!.CollaborationSites.Count);
         Assert.Equal(world.CollaborationSites.Count, world.CollaborationSites.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
