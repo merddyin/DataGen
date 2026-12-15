@@ -1288,6 +1288,40 @@ public sealed class WorldExportCoordinatorTests
         }
     }
 
+    // 0.16.0 SID columns belong to opt-in options: left out entirely when no account or group has a value, so an all-off export is byte-identical.
+    [Fact]
+    public void Export_Leaves_Out_The_Sid_Columns_And_Principal_Table_Unless_A_Sid_Option_Produced_Values()
+    {
+        foreach (var withSids in new[] { false, true })
+        {
+            var temp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+            Directory.CreateDirectory(temp);
+            try
+            {
+                var coordinator = new WorldExportCoordinator(
+                    new NormalizedEntityTableProvider(), new NormalizedLinkTableProvider(), new JsonArtifactWriter(),
+                    new ExportManifestBuilder(), new ExportSummaryBuilder(), new ExportPathResolver());
+                var world = new SyntheticEnterpriseWorld { Companies = { new Company { Id = "CO-001", Name = "Contoso", PrimaryDomain = "contoso.test" } } };
+                world.Accounts.Add(new DirectoryAccount { Id = "ACT-1", CompanyId = "CO-001", ObjectSid = withSids ? "S-1-5-21-1-2-3-1104" : null, SidHistory = withSids ? new[] { "S-1-5-21-9-9-9-1100", "S-1-5-21-9-9-9-1101" } : null });
+                world.Groups.Add(new DirectoryGroup { Id = "GRP-1", CompanyId = "CO-001", Sid = withSids ? "S-1-5-21-1-2-3-1105" : null });
+                if (withSids) { world.ForeignSecurityPrincipals.Add(new ForeignSecurityPrincipal { Id = "FSP-000001", CompanyId = "CO-001", IdentityStoreId = "IDS-1", Sid = "S-1-5-21-7-7-7-1104" }); }
+                var manifest = coordinator.Export(
+                    new GenerationResult { World = world, Statistics = new GenerationStatistics { } },
+                    new ExportRequest { Format = ExportSerializationFormat.Json, OutputPath = temp, IncludeManifest = true, IncludeSummary = true });
+                var accounts = File.ReadAllText(Path.Combine(manifest.OutputPath, "entities", "accounts.json"));
+                var groups = File.ReadAllText(Path.Combine(manifest.OutputPath, "entities", "groups.json"));
+                Assert.Equal(withSids, accounts.Contains("object_sid", StringComparison.Ordinal));
+                Assert.Equal(withSids, accounts.Contains("sid_history", StringComparison.Ordinal));
+                Assert.Equal(withSids, groups.Contains("\"sid\"", StringComparison.Ordinal));
+                Assert.Equal(withSids, manifest.Artifacts.Single(a => a.LogicalName == "accounts").Columns.Contains("object_sid"));
+                Assert.Equal(withSids, File.Exists(Path.Combine(manifest.OutputPath, "entities", "foreign_security_principals.json")));
+                Assert.Contains("\"id\"", accounts, StringComparison.Ordinal);   // instrument: the other columns are still written
+                if (withSids) { Assert.Contains("S-1-5-21-9-9-9-1100;S-1-5-21-9-9-9-1101", accounts, StringComparison.Ordinal); }
+            }
+            finally { Directory.Delete(temp, true); }
+        }
+    }
+
     [Fact]
     public void Export_Writes_Active_Directory_Site_And_Subnet_Artifacts()
     {

@@ -61,7 +61,9 @@ public sealed class WorldExportCoordinator : IWorldExportCoordinator
         {
             var rows = ((IEnumerable<IReadOnlyDictionary<string, object?>>)MaterializeRows(generationResult, descriptor)).ToList();
             if ((bool)descriptor.OmitWhenEmpty && rows.Count == 0) { continue; }
-            artifacts.Add(_artifactWriter.Write(outputRoot, descriptor.RelativePathStem, descriptor.Columns, rows, ExportArtifactKind.EntityTable));
+            IReadOnlyList<string> columns = descriptor.Columns;
+            ApplyOptionalColumns((IReadOnlyList<string>)descriptor.OmitColumnsWhenAllEmpty, ref columns, ref rows);
+            artifacts.Add(_artifactWriter.Write(outputRoot, descriptor.RelativePathStem, columns, rows, ExportArtifactKind.EntityTable));
         }
 
         foreach (dynamic descriptor in linkDescriptors)
@@ -207,6 +209,16 @@ public sealed class WorldExportCoordinator : IWorldExportCoordinator
         owned.Add(relativePathStem);
         owned.Add(relativePathStem + ".json");
         owned.Add(relativePathStem + ".csv");
+    }
+
+    /// <summary>Drops each listed column from the column list and from every row when no row has a value for it.</summary>
+    private static void ApplyOptionalColumns(IReadOnlyList<string> optional, ref IReadOnlyList<string> columns, ref List<IReadOnlyDictionary<string, object?>> rows)
+    {
+        var current = rows;
+        var drop = optional.Where(name => current.All(row => !row.TryGetValue(name, out var value) || value is null || (value is string text && text.Length == 0))).ToHashSet(StringComparer.Ordinal);
+        if (drop.Count == 0) { return; }
+        columns = columns.Where(name => !drop.Contains(name)).ToList();
+        rows = current.Select(row => (IReadOnlyDictionary<string, object?>)row.Where(pair => !drop.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)).ToList();
     }
 
     private static IEnumerable<IReadOnlyDictionary<string, object?>> MaterializeRows(dynamic generationResult, dynamic descriptor)

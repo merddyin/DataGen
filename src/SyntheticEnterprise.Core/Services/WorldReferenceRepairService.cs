@@ -32,10 +32,11 @@ public sealed class WorldReferenceRepairService : IWorldReferenceRepairService
         var folderIds = ToIdSet(world.DocumentFolders.Select(folder => folder.Id));
         var deviceIds = ToIdSet(world.Devices.Select(device => device.Id));
         var ouIds = ToIdSet(world.OrganizationalUnits.Select(ou => ou.Id));
+        var foreignPrincipalIds = ToIdSet(world.ForeignSecurityPrincipals.Select(principal => principal.Id));
 
         removedCount += RemoveInvalid(world.GroupMemberships, membership =>
                 groupIds.Contains(membership.GroupId)
-                && MemberExists(membership.MemberObjectId, membership.MemberObjectType, accountIds, groupIds, deviceIds, serverIds),
+                && MemberExists(membership.MemberObjectId, membership.MemberObjectType, accountIds, groupIds, deviceIds, serverIds, foreignPrincipalIds),
             "group memberships",
             warnings);
 
@@ -343,10 +344,12 @@ public sealed class WorldReferenceRepairService : IWorldReferenceRepairService
         HashSet<string> accountIds,
         HashSet<string> groupIds,
         HashSet<string> deviceIds,
-        HashSet<string> serverIds)
+        HashSet<string> serverIds,
+        HashSet<string> foreignPrincipalIds)
         => memberObjectType switch
         {
             "Group" => groupIds.Contains(memberObjectId),
+            "ForeignSecurityPrincipal" => foreignPrincipalIds.Contains(memberObjectId),
             "Device" => deviceIds.Contains(memberObjectId),
             "Server" => serverIds.Contains(memberObjectId),
             _ => accountIds.Contains(memberObjectId)

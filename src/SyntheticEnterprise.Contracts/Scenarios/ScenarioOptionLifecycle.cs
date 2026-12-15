@@ -80,7 +80,15 @@ public sealed class ScenarioOptionLifecycleRegistry
         new(
             "$.identity.interForestTrustCount",
             "0.16.0",
-            "Opt-in forest trusts between the companies' primary directory domains.")
+            "Opt-in forest trusts between the companies' primary directory domains."),
+        new(
+            "$.identity.foreignSecurityPrincipalCount",
+            "0.16.0",
+            "Opt-in foreign security principals: cross-forest group membership stored the way a directory stores it, over the generated trusts."),
+        new(
+            "$.identity.sidHistory",
+            "0.16.0",
+            "Opt-in sIDHistory on a stated number of accounts and groups, with SIDs of a retired source domain.")
     };
 
     private static readonly ScenarioOptionRetirement[] DefaultRetirements =

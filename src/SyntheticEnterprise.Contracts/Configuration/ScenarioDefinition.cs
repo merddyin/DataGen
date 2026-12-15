@@ -128,6 +128,38 @@ public record IdentityProfile
     /// fewer trusts, and none are invented. Zero, the default, adds none. Introduced in 0.16.0.
     /// </summary>
     public int InterForestTrustCount { get; init; }
+
+    /// <summary>
+    /// Foreign security principals: that many objects in resource forests, each standing for an account of another forest and each a member of one
+    /// domain local group of the resource forest (the way a cross-forest membership is stored). Needs at least two companies and
+    /// <see cref="InterForestTrustCount"/> above zero; a principal is created only across a trust that exists. Zero, the default, adds none.
+    /// Also gives every account and group a SID. Introduced in 0.16.0.
+    /// </summary>
+    public int ForeignSecurityPrincipalCount { get; init; }
+
+    /// <summary>
+    /// sIDHistory on accounts and groups, for scale and token-size testing. <see langword="null"/>, the default, adds nothing. Also gives every
+    /// account and group a SID. Introduced in 0.16.0.
+    /// </summary>
+    public SidHistoryProfile? SidHistory { get; init; }
+}
+
+/// <summary>
+/// How many accounts and groups carry sIDHistory, and how many entries each carries. The entries are SIDs of a domain that no longer exists in
+/// the world (they stand for objects migrated from a retired source domain), so nothing resolves them.
+/// </summary>
+public record SidHistoryProfile
+{
+    public const int MaximumEntriesPerObject = 5;
+
+    /// <summary>Accounts that carry sIDHistory (user accounts, chosen by a stable hash).</summary>
+    public int AccountCount { get; init; }
+
+    /// <summary>Security groups that carry sIDHistory.</summary>
+    public int GroupCount { get; init; }
+
+    /// <summary>Most entries one object carries; each object carries between one and this many (default 2).</summary>
+    public int MaxEntriesPerObject { get; init; } = 2;
 }
 
 /// <summary>
