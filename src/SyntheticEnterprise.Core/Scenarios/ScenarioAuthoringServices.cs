@@ -1075,13 +1075,22 @@ public sealed class ScenarioValidator : IScenarioValidator
                 "BroadGroupShareGrantFraction must be between 0 and 1 and BroadGroupShareGrantMinimumMembers must be at least 1."));
         }
 
-        if (resolved.Identity.OrganizationalUnitDepth < 0 || resolved.Identity.OrganizationalUnitDepth > IdentityProfile.MaximumOrganizationalUnitDepth || resolved.Identity.InterForestTrustCount < 0)
+        if (resolved.Identity.OrganizationalUnitDepth < 0 || resolved.Identity.OrganizationalUnitDepth > IdentityProfile.MaximumOrganizationalUnitDepth)
         {
             messages.Add(new ScenarioValidationMessage(
-                "identity-ou-depth-trusts",
+                "identity-organizational-unit-depth",
                 ScenarioValidationSeverity.Error,
                 "$.identity.organizationalUnitDepth",
-                $"OrganizationalUnitDepth must be between 0 and {IdentityProfile.MaximumOrganizationalUnitDepth} and InterForestTrustCount cannot be negative."));
+                $"OrganizationalUnitDepth must be between 0 and {IdentityProfile.MaximumOrganizationalUnitDepth}."));
+        }
+
+        if (resolved.Identity.InterForestTrustCount < 0)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-inter-forest-trusts",
+                ScenarioValidationSeverity.Error,
+                "$.identity.interForestTrustCount",
+                "InterForestTrustCount cannot be negative."));
         }
 
         var nesting = resolved.Identity.GroupNesting;
