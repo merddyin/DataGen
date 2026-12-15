@@ -21,6 +21,9 @@ New opt-in scenario options (all off by default):
 
 - `identity.groupNesting`: layered security group nesting with extra parents, three-group cycles, convergent diamonds, one planted chain of an exact number of hops from a user account, and direct account memberships in the lowest tier. The counts are exact, and the two means are per-group or per-account averages.
 - `repositories.extraFileShareAceMean` (with `extraFileShareAceAccountShare` and `extraFileShareAceHeavyShareFraction`): additional explicit access control entries on each file share, each with its share and NTFS evidence. A mean below one is honoured as a fraction of shares.
+- `repositories.broadGroupShareGrantFraction` (with `broadGroupShareGrantMinimumMembers`): one explicit read grant, with NTFS evidence, from a broad group (a security group with at least the stated number of direct members) on the stated fraction of file shares, so a few very large groups appear on many shares. Introduced in 0.16.0.
+- `identity.organizationalUnitDepth`: one chain of nested organizational units under the workstation tree down to the stated depth (the baseline tree is four deep; at most 24). Introduced in 0.16.0.
+- `identity.interForestTrustCount`: forest trusts between the companies' primary directory domains, one per pair of companies, emitted as the `directory_trusts` table. Introduced in 0.16.0.
 - `observedData.collectionCoverage`: keeps a stable fraction of installation, membership, endpoint administration and local group rows, to model a collected graph that is sparser than the estate.
 
 The normalized export schema stays at `2.2.0`. No column is added, removed or moved.

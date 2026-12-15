@@ -111,6 +111,23 @@ public record IdentityProfile
     /// the option existed. Introduced in 0.15.0.
     /// </summary>
     public GroupNestingProfile? GroupNesting { get; init; }
+
+    /// <summary>
+    /// Maximum nesting of the directory organizational unit tree, counted in organizational units from the top. The baseline tree is
+    /// four deep; a larger value adds one chain of nested units under the workstation tree until the longest path has this many units.
+    /// Zero, the default, adds nothing: a world generated without it is byte-identical to one generated before the option existed.
+    /// At most <see cref="MaximumOrganizationalUnitDepth"/>. Introduced in 0.16.0.
+    /// </summary>
+    public int OrganizationalUnitDepth { get; init; }
+
+    public const int MaximumOrganizationalUnitDepth = 24;
+
+    /// <summary>
+    /// Number of forest trusts between the companies' primary directory domains (each company's primary domain stands for one forest),
+    /// taken from the companies in order, pairs (1,2), (1,3), (2,3) and so on. At most one trust per pair; a world with fewer pairs gets
+    /// fewer trusts, and none are invented. Zero, the default, adds none. Introduced in 0.16.0.
+    /// </summary>
+    public int InterForestTrustCount { get; init; }
 }
 
 /// <summary>
@@ -214,6 +231,16 @@ public record RepositoryProfile
     /// grant with its share and NTFS evidence. Introduced in 0.15.0.
     /// </summary>
     public double ExtraFileShareAceMean { get; init; }
+
+    /// <summary>
+    /// Fraction of file shares given one explicit read grant to a broad group, so that a few very large groups appear on many shares.
+    /// A broad group is a security group with at least <see cref="BroadGroupShareGrantMinimumMembers"/> direct members; the group is picked
+    /// from the broad groups by a stable hash of the share, so each broad group is used. Zero, the default, adds nothing. Introduced in 0.16.0.
+    /// </summary>
+    public double BroadGroupShareGrantFraction { get; init; }
+
+    /// <summary>Direct members a security group needs to count as broad for <see cref="BroadGroupShareGrantFraction"/> (default 1000).</summary>
+    public int BroadGroupShareGrantMinimumMembers { get; init; } = 1000;
 
     /// <summary>Fraction of the extra entries granted to a user account instead of a group (default 0.07).</summary>
     public double ExtraFileShareAceAccountShare { get; init; } = 0.07;

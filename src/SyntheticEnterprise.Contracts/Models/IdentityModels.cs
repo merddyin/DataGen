@@ -39,6 +39,18 @@ public record IdentityStore
     public string? CloudTenantId { get; init; }
 }
 
+/// <summary>A trust between two directory forests, each named by the identity store of its primary domain (opt-in, 0.16.0).</summary>
+public record DirectoryTrust
+{
+    public string Id { get; init; } = "";
+    public string SourceIdentityStoreId { get; init; } = "";
+    public string TargetIdentityStoreId { get; init; } = "";
+    public string TrustType { get; init; } = "Forest";
+    public string Direction { get; init; } = "Bidirectional";
+    public bool IsTransitive { get; init; } = true;
+    public bool SelectiveAuthentication { get; init; }
+}
+
 public record DirectoryAccount
 {
     public string Id { get; init; } = "";

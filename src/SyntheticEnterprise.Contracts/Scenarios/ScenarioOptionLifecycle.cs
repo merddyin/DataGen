@@ -68,7 +68,19 @@ public sealed class ScenarioOptionLifecycleRegistry
         new(
             "$.observedData.collectionCoverage",
             "0.15.0",
-            "Opt-in incomplete collection: keeps only a stated fraction of installation, membership and administration rows, to model a sparser collected graph.")
+            "Opt-in incomplete collection: keeps only a stated fraction of installation, membership and administration rows, to model a sparser collected graph."),
+        new(
+            "$.repositories.broadGroupShareGrantFraction",
+            "0.16.0",
+            "Opt-in explicit read grant from a very large group on a stated fraction of file shares, for supernode access shape."),
+        new(
+            "$.identity.organizationalUnitDepth",
+            "0.16.0",
+            "Opt-in deeper organizational unit tree: one chain of nested units under the workstation tree down to a stated depth."),
+        new(
+            "$.identity.interForestTrustCount",
+            "0.16.0",
+            "Opt-in forest trusts between the companies' primary directory domains.")
     };
 
     private static readonly ScenarioOptionRetirement[] DefaultRetirements =

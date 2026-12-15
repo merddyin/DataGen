@@ -64,6 +64,7 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
                 context.GeneratedAt);
             CreateAccessGrants(world, company, departments, groups, accounts);
             AddExtraFileShareAces(world, company, groups, accounts, context.Scenario.Repositories);
+            AddBroadGroupShareGrants(world, company, groups, context.Scenario.Repositories);
         }
     }
 
@@ -1207,6 +1208,43 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
                 world.RepositoryAccessGrants.Add(grant);
                 AddRepositoryAccessEvidence(world, company.Id, grant, right.Ntfs, "NTFS");
             }
+        }
+    }
+
+    /// <summary>
+    /// Opt-in (0.16.0): a stated fraction of the file shares gets one explicit read grant from a broad group (a security group with at least
+    /// the stated number of direct members), the group chosen by a stable hash of the share so every broad group appears. Baseline grants and
+    /// the extra entries are never changed; a share that already has a grant from the chosen group gets none added.
+    /// </summary>
+    private void AddBroadGroupShareGrants(SyntheticEnterpriseWorld world, Company company, IReadOnlyList<DirectoryGroup> groups, RepositoryProfile profile)
+    {
+        if (profile.BroadGroupShareGrantFraction <= 0) { return; }
+        const string Domain = "BroadGroupShareGrant";
+        var directMembers = world.GroupMemberships.GroupBy(m => m.GroupId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var broad = groups
+            .Where(g => g.CompanyId == company.Id && !string.Equals(g.GroupType, "Distribution", StringComparison.OrdinalIgnoreCase)
+                && directMembers.GetValueOrDefault(g.Id) >= profile.BroadGroupShareGrantMinimumMembers)
+            .OrderByDescending(g => directMembers[g.Id]).ThenBy(g => g.Id, StringComparer.Ordinal)
+            .ToList();
+        if (broad.Count == 0) { return; }
+
+        var existing = world.RepositoryAccessGrants.Where(g => g.RepositoryType == "FileShare").Select(g => (g.RepositoryId, g.PrincipalObjectId)).ToHashSet();
+        foreach (var share in world.FileShares.Where(s => s.CompanyId == company.Id))
+        {
+            if (StableHash.GetIndex(Domain, 1_000_000, [company.Id, share.Id, "pick"]) >= 1_000_000 * profile.BroadGroupShareGrantFraction) { continue; }
+            var group = broad[StableHash.GetIndex(Domain, broad.Count, [company.Id, share.Id, "group"])];
+            if (!existing.Add((share.Id, group.Id))) { continue; }
+            var grant = new RepositoryAccessGrant
+            {
+                Id = _idFactory.Next("RAG"),
+                RepositoryId = share.Id,
+                RepositoryType = "FileShare",
+                PrincipalObjectId = group.Id,
+                PrincipalType = "Group",
+                AccessLevel = "Read"
+            };
+            world.RepositoryAccessGrants.Add(grant);
+            AddRepositoryAccessEvidence(world, company.Id, grant, "NtfsRead", "NTFS");
         }
     }
 

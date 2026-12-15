@@ -47,6 +47,7 @@ public class SyntheticEnterpriseWorld
     public List<NetworkAsset> NetworkAssets { get; } = new();
     public List<TelephonyAsset> TelephonyAssets { get; } = new();
     public List<ActiveDirectorySite> ActiveDirectorySites { get; } = new();
+    public List<DirectoryTrust> DirectoryTrusts { get; } = new();
     public List<ActiveDirectorySiteLink> ActiveDirectorySiteLinks { get; } = new();
     public List<ActiveDirectorySiteLinkMembership> ActiveDirectorySiteLinkMemberships { get; } = new();
     public List<NetworkSubnet> NetworkSubnets { get; } = new();
