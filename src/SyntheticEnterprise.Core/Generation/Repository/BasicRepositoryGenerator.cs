@@ -1250,21 +1250,13 @@ public sealed class BasicRepositoryGenerator : IRepositoryGenerator
         }
     }
 
-    // Direct member counts of every group, built once per world: group memberships are complete before repository generation starts, and this
-    // method runs once per company, so rebuilding the table for each company would rescan every membership each time.
-    private SyntheticEnterpriseWorld? _directMemberWorld;
-    private Dictionary<string, int>? _directMemberCounts;
+    // Direct member counts of every group, built once per world and held weakly: group memberships are complete before repository generation
+    // starts and this method runs once per company, so rebuilding the table for each company would rescan every membership each time. The
+    // generator is a singleton, so the cache is keyed by the world (it does not keep a finished world alive) and is thread safe.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SyntheticEnterpriseWorld, Dictionary<string, int>> DirectMemberCountsByWorld = new();
 
-    private Dictionary<string, int> DirectMemberCounts(SyntheticEnterpriseWorld world)
-    {
-        if (!ReferenceEquals(_directMemberWorld, world) || _directMemberCounts is null)
-        {
-            _directMemberCounts = world.GroupMemberships.GroupBy(m => m.GroupId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-            _directMemberWorld = world;
-        }
-
-        return _directMemberCounts;
-    }
+    private static Dictionary<string, int> DirectMemberCounts(SyntheticEnterpriseWorld world)
+        => DirectMemberCountsByWorld.GetValue(world, w => w.GroupMemberships.GroupBy(m => m.GroupId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal));
 
     private void CreateAccessGrants(
         SyntheticEnterpriseWorld world,
