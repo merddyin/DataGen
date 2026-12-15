@@ -786,7 +786,7 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
             }
 
             if (!TryResolveCi(ciBySourceKey, "SoftwarePackage", installation.SoftwareId, out var source)
-                || !TryResolveCi(ciBySourceKey, "Device", installation.DeviceId!, out var target))
+                || !TryResolveCi(ciBySourceKey, "Device", device.Id, out var target))
             {
                 continue;
             }
@@ -802,7 +802,7 @@ public sealed class BasicCmdbGenerator : ICmdbGenerator
             }
 
             if (!TryResolveCi(ciBySourceKey, "SoftwarePackage", installation.SoftwareId, out var source)
-                || !TryResolveCi(ciBySourceKey, "Server", installation.ServerId!, out var target))
+                || !TryResolveCi(ciBySourceKey, "Server", server.Id, out var target))
             {
                 continue;
             }
