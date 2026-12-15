@@ -7,6 +7,33 @@ description: Recent release notes and highlights for the current DataGen platfor
 
 This page tracks the most recent product-level changes that matter to users of DataGen.
 
+## v0.15.0
+
+This release fixes four high-severity security advisories in a library the module ships, makes generation of large organizations dramatically faster, and adds three scenario options for scale and graph-traversal testing. All three options are off by default. With them off, generated output is byte-identical to v0.14.0 for the same scenario, seed and times, so a dataset you already hold does not need regenerating.
+
+The normalized export schema stays at `2.2.0`.
+
+### Security
+
+- **`System.Security.Cryptography.Xml` 8.0.5**
+  v0.14.0 shipped 8.0.4, which has four high-severity advisories: GHSA-vrv5-2jg9-4mmr, GHSA-r955-8q5j-3h83, GHSA-c399-9853-6jmj and GHSA-7hqp-7c5m-4vq6. 8.0.5 is the first patched version. The module stays on the .NET 8 servicing line, so it loads in PowerShell 7.4 as before. Inside PowerShell, the host's own copy of this library is the one that loads, so keep PowerShell itself updated too.
+
+### Faster generation, same output
+
+- **Large organizations**
+  Generation time grew with the cube of the employee count, because several generators searched a growing list for every record they added. Those searches are now indexed. 15,000 employees went from 399 seconds to 19, and 30,000 from 2,181 seconds to 30. For a 7,500-employee scenario with a fixed seed and clock, all 71 normalized export files are byte-identical to v0.14.0.
+- **100,000 employees**
+  Site name generation never finished at this size, because its fallback names were a closed set. A round number now keeps names distinct, and every name v0.14.0 could produce is unchanged.
+
+### New scenario options
+
+- **`identity.groupNesting`**
+  Layered security group nesting for scale and traversal testing: tiers of nested groups, extra parents per group, three-group cycles, convergent diamonds, one planted chain of an exact number of hops from a user account, and direct account memberships in the lowest tier. Tier, cycle, diamond, chain and group counts are exact. The two means are averages drawn per group or per account, so the same seed always gives the same world.
+- **`repositories.extraFileShareAceMean`**
+  Adds explicit access control entries to each file share, each with its share and NTFS evidence, on top of the baseline entries. `extraFileShareAceAccountShare` sets how many name a user account rather than a group, and `extraFileShareAceHeavyShareFraction` makes a fraction of shares much denser. A mean below one is honoured as a fraction of shares.
+- **`observedData.collectionCoverage`**
+  Keeps only a stable fraction of installation, membership, endpoint administration and local group rows, to model a collected graph that is sparser than the estate it describes. Group-in-group and very large memberships are always kept.
+
 ## v0.14.0
 
 This release is a remediation round. Everything in it fixes a finding that was recorded while v0.13.0 was being built rather than fixed at the time. It adds no new surface, no new scenario option and no new export column.
