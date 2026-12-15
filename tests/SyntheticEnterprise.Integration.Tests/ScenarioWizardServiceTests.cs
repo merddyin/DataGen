@@ -377,6 +377,106 @@ public sealed class ScenarioWizardServiceTests
         Assert.Equal(0.4, result.Scenario.ObservedData!.CollectionCoverage!.SoftwareInstallationKeep);
     }
 
+    // 0.16.0 shape options are reachable in the wizard, validated, and an edit of the identity step never drops an option it does not ask about.
+    private static ScenarioEnvelope ShapeScenario(IdentityProfile identity, int companies = 3) => new()
+    {
+        Name = "Shape Scenario",
+        Description = "Shape options.",
+        Template = ScenarioTemplateKind.HealthcareNetwork,
+        CompanyCount = companies,
+        IndustryProfile = "Healthcare",
+        GeographyProfile = "North-America",
+        EmployeeSize = new SizeBand { Minimum = 1200, Maximum = 2200 },
+        Identity = identity,
+        Infrastructure = new InfrastructureProfile { IncludeServers = true, IncludeWorkstations = true, IncludeNetworkAssets = true, IncludeTelephony = false },
+        Repositories = new RepositoryProfile { IncludeDatabases = true, IncludeFileShares = true, IncludeCollaborationSites = true, ExtraFileShareAceMean = 7 },
+        OfficeCount = 6,
+    };
+
+    private static FakeScenarioWizardPrompter ShapePrompter(bool configureIdentity, bool configureRepositories, Action<FakeScenarioWizardPrompter>? more = null)
+    {
+        var prompter = new FakeScenarioWizardPrompter
+        {
+            SelectedOverlays = Array.Empty<ScenarioOverlayKind>(),
+            TextResponses = { ["Scenario name"] = "Shape Scenario", ["Scenario description"] = "Shape options.", ["Industry profile"] = "Healthcare", ["Geography profile"] = "North-America" },
+            IntResponses = { ["Company count"] = 3, ["Minimum employee count"] = 1200, ["Maximum employee count"] = 2200, ["Office count"] = 6 },
+            BoolResponses =
+            {
+                ["Configure external plugins"] = false, ["Include hybrid directory"] = true, ["Include Microsoft 365 style groups"] = true, ["Include pre-existing AD/tenant defaults"] = true,
+                ["Include external workforce"] = true, ["Include Entra B2B guests"] = false, ["Include servers"] = true, ["Include workstations"] = true, ["Include network assets"] = true,
+                ["Include telephony"] = false, ["Include databases"] = true, ["Include file shares"] = true, ["Include collaboration sites"] = true, ["Use this scenario?"] = true,
+                ["Configure identity shape options (OU depth, trusts, FSPs, sIDHistory)"] = configureIdentity,
+                ["Configure repository shape options (broad-group share grants)"] = configureRepositories,
+            },
+        };
+        more?.Invoke(prompter);
+        return prompter;
+    }
+
+    private static ScenarioWizardExecutionResult RunShape(ScenarioEnvelope existing, FakeScenarioWizardPrompter prompter)
+        => new ScenarioWizardService(new ScenarioTemplateRegistry(), new ScenarioTemplateRegistry(), new ScenarioValidator(), prompter).Run(existing);
+
+    [Fact]
+    public void Run_Exposes_The_Shape_Options_And_Carries_Their_Answers_Into_The_Scenario()
+    {
+        var prompter = ShapePrompter(true, true, p =>
+        {
+            p.IntResponses["Organizational unit depth (0 keeps the default tree, at most 24)"] = 12;
+            p.IntResponses["Forest trusts between companies"] = 2;
+            p.IntResponses["Foreign security principals"] = 40;
+            p.IntResponses["Accounts with sIDHistory"] = 25;
+            p.IntResponses["Groups with sIDHistory"] = 5;
+            p.IntResponses["Most sIDHistory entries on one object"] = 3;
+            p.DoubleResponses["Fraction of file shares with a broad-group grant"] = 0.6;
+            p.IntResponses["Direct members that make a group broad"] = 100000;
+        });
+        var result = RunShape(ShapeScenario(new IdentityProfile()), prompter);
+        var identity = result.Scenario.Identity!;
+        Assert.Equal(12, identity.OrganizationalUnitDepth);
+        Assert.Equal(2, identity.InterForestTrustCount);
+        Assert.Equal(40, identity.ForeignSecurityPrincipalCount);
+        Assert.Equal((25, 5, 3), (identity.SidHistory!.AccountCount, identity.SidHistory.GroupCount, identity.SidHistory.MaxEntriesPerObject));
+        Assert.Equal(0.6, result.Scenario.Repositories!.BroadGroupShareGrantFraction);
+        Assert.Equal(100000, result.Scenario.Repositories.BroadGroupShareGrantMinimumMembers);
+        Assert.Equal(7, result.Scenario.Repositories.ExtraFileShareAceMean);   // an option the wizard does not ask about survives the edit
+    }
+
+    [Fact]
+    public void Run_Keeps_Every_Identity_Option_It_Does_Not_Ask_About()
+    {
+        var existing = ShapeScenario(new IdentityProfile
+        {
+            AccountOwnershipConditionCount = 4,
+            GroupNesting = new GroupNestingProfile { TierCount = 8, CycleCount = 50, ChainHops = 25 },
+            OrganizationalUnitDepth = 11, InterForestTrustCount = 2, ForeignSecurityPrincipalCount = 10, SidHistory = new SidHistoryProfile { AccountCount = 9 },
+        });
+        var result = RunShape(existing, ShapePrompter(false, false));
+        var identity = result.Scenario.Identity!;
+        Assert.Equal(4, identity.AccountOwnershipConditionCount);
+        Assert.Equal(50, identity.GroupNesting!.CycleCount);
+        Assert.Equal((11, 2, 10, 9), (identity.OrganizationalUnitDepth, identity.InterForestTrustCount, identity.ForeignSecurityPrincipalCount, identity.SidHistory!.AccountCount));
+    }
+
+    [Fact]
+    public void Run_Does_Not_Ask_For_Foreign_Security_Principals_Without_A_Trust_And_Validation_Names_The_Gap()
+    {
+        var prompter = ShapePrompter(true, false, p => { p.IntResponses["Forest trusts between companies"] = 0; p.IntResponses["Foreign security principals"] = 40; });
+        var result = RunShape(ShapeScenario(new IdentityProfile()), prompter);
+        Assert.Equal(0, result.Scenario.Identity!.ForeignSecurityPrincipalCount);   // not asked, so the unanswerable value cannot be entered
+        var invalid = RunShape(ShapeScenario(new IdentityProfile { ForeignSecurityPrincipalCount = 5 }), ShapePrompter(false, false));
+        Assert.Contains(invalid.Validation.Messages, m => m.Code == "identity-foreign-security-principals");
+    }
+
+    [Fact]
+    public void Run_Does_Not_Ask_For_The_Shape_Options_Unless_Told_To()
+    {
+        var asked = new List<string>();
+        var prompter = ShapePrompter(false, false);
+        prompter.OnPromptInt = prompt => { asked.Add(prompt); return null; };
+        RunShape(ShapeScenario(new IdentityProfile()), prompter);
+        Assert.DoesNotContain(asked, a => a.Contains("Forest trusts", StringComparison.Ordinal) || a.Contains("sIDHistory", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Run_Can_Edit_Existing_Scenario_Envelope()
     {

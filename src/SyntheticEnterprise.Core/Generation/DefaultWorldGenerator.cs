@@ -68,6 +68,7 @@ public sealed class DefaultWorldGenerator : IWorldGenerator
         var externalPluginResult = _externalPluginOrchestrator.Apply(world, context, catalogs);
         appliedPlugins.AddRange(externalPluginResult.AppliedCapabilities);
         warnings.AddRange(externalPluginResult.Warnings);
+        Identity.SecurityIdentifierStage.Apply(world, context.Scenario.Identity);
         var ownershipResult = _worldOwnershipReconciliationService.Reconcile(world);
         warnings.AddRange(ownershipResult.Warnings);
         var repairResult = _worldReferenceRepairService.Repair(world);

@@ -17,4 +17,10 @@ public sealed class EntityTableDescriptor<TRecord>
     /// generated without the option exports exactly the files an earlier version did.
     /// </summary>
     public bool OmitWhenEmpty { get; init; }
+
+    /// <summary>
+    /// Columns that are left out of the table, its rows and its manifest entry when no row has a value for them. Used by columns that belong
+    /// to an opt-in option, so a world generated without the option exports exactly the bytes an earlier version did.
+    /// </summary>
+    public IReadOnlyList<string> OmitColumnsWhenAllEmpty { get; init; } = Array.Empty<string>();
 }
