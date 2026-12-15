@@ -114,9 +114,12 @@ public record IdentityProfile
 }
 
 /// <summary>
-/// Adds a layered population of nested security groups on top of the baseline groups. Every count is
-/// an exact target, never a probability, so a profile reproduces the same shape for any seed. All
-/// values default to zero, which is off.
+/// Adds a layered population of nested security groups on top of the baseline groups. The counts
+/// (<see cref="TierCount"/>, <see cref="CycleCount"/>, <see cref="DiamondCount"/>, <see cref="ChainHops"/> and the
+/// number of groups that <see cref="GroupsPerThousandPeople"/> asks for) are exact targets. The two mean values
+/// (<see cref="ExtraParentsMean"/>, <see cref="AccountMembershipsMean"/>) are averages: each group or account draws
+/// its own number from a stable hash of its generated id. The same seed therefore always gives the same world,
+/// while another seed gives a different arrangement of the same size. All values default to zero, which is off.
 /// </summary>
 public record GroupNestingProfile
 {
@@ -129,7 +132,7 @@ public record GroupNestingProfile
     /// <summary>Additional nested groups, per thousand people in the company.</summary>
     public double GroupsPerThousandPeople { get; init; }
 
-    /// <summary>Mean number of parents beyond the first that each nested group joins.</summary>
+    /// <summary>Mean number of parents beyond the first that each nested group joins (at most eight extra per group).</summary>
     public double ExtraParentsMean { get; init; }
 
     /// <summary>Mean direct memberships each user account holds in tier 0 groups.</summary>
