@@ -1120,6 +1120,14 @@ public sealed class ScenarioValidator : IScenarioValidator
                 "$.identity.foreignSecurityPrincipalCount",
                 "ForeignSecurityPrincipalCount cannot be negative."));
         }
+        else if (resolved.Identity.ForeignSecurityPrincipalCount > 0 && !resolved.Identity.IncludeHybridDirectory)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-foreign-security-principals",
+                ScenarioValidationSeverity.Error,
+                "$.identity.foreignSecurityPrincipalCount",
+                "ForeignSecurityPrincipalCount needs IncludeHybridDirectory: without a directory identity store there is no trust and no resource forest to hold a principal."));
+        }
         else if (resolved.Identity.ForeignSecurityPrincipalCount > 0 && (resolved.Identity.InterForestTrustCount < 1 || resolved.Companies.Count < 2))
         {
             messages.Add(new ScenarioValidationMessage(

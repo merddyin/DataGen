@@ -89,6 +89,7 @@ public sealed class LayerProcessor : ILayerProcessor
         MarkLayerApplied(result, "Identity");
         result = ApplyLayerContinuity(input, result, mode, "Identity");
         result = ApplyReferenceRepair(result);
+        ReapplySecurityIdentifiers(result);
         return RefreshStatistics(result);
     }
 
@@ -357,12 +358,25 @@ public sealed class LayerProcessor : ILayerProcessor
         input.World.ApplicationRepositoryLinks.Count > 0 ||
         input.World.RepositoryAccessGrants.Count > 0;
 
+    /// <summary>
+    /// The opt-in SID stage (SIDs, sIDHistory, foreign security principals) runs after every account and group exists, so a regenerated identity layer needs it
+    /// again: the regenerated accounts and groups carry no SID, and the principals of the earlier run (and their memberships) would otherwise stay behind or double.
+    /// </summary>
+    private void ReapplySecurityIdentifiers(GenerationResult result)
+    {
+        var identity = BuildContext(result).Scenario.Identity;
+        result.World.ForeignSecurityPrincipals.Clear();
+        result.World.GroupMemberships.RemoveAll(membership => string.Equals(membership.MemberObjectType, "ForeignSecurityPrincipal", StringComparison.OrdinalIgnoreCase));
+        Identity.SecurityIdentifierStage.Apply(result.World, identity);
+    }
+
     private static void ClearIdentityData(GenerationResult input)
     {
         input.World.OrganizationalUnits.Clear();
         input.World.Accounts.Clear();
         input.World.Groups.Clear();
         input.World.GroupMemberships.Clear();
+        input.World.ForeignSecurityPrincipals.Clear();
         input.World.IdentityAnomalies.Clear();
         input.World.CrossTenantAccessPolicies.Clear();
         input.World.CrossTenantAccessEvents.Clear();

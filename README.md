@@ -29,7 +29,7 @@ New opt-in scenario options (all off by default):
 - All of the 0.16.0 options are in `New-SEScenarioWizard` behind a "configure shape options" prompt.
 - `observedData.collectionCoverage`: keeps a stable fraction of installation, membership, endpoint administration and local group rows, to model a collected graph that is sparser than the estate.
 
-The normalized export schema stays at `2.2.0`. No column is added, removed or moved.
+The normalized export schema stays at version `2.2.0`, and with the 0.16.0 options off every existing file and column is unchanged (an all-options-off export is byte-identical to 0.15.0). When an option produces values, the export adds optional columns and a table: `accounts.object_sid`, `accounts.sid_history`, `groups.sid`, `groups.sid_history`, and the `foreign_security_principals` and `directory_trusts` tables; each is omitted when empty.
 
 ### v0.14.0
 

@@ -134,6 +134,18 @@ public sealed class SecurityIdentifierOptionTests
     }
 
     [Fact]
+    public void Validator_Rejects_Foreign_Security_Principals_Without_A_Hybrid_Directory_And_Says_Why()
+    {
+        // with no directory identity store there is no trust and nothing to hold a principal: the options would silently produce zero
+        var off = Validate(new IdentityProfile { IncludeHybridDirectory = false, InterForestTrustCount = 2, ForeignSecurityPrincipalCount = 30 }, companies: 3);
+        var message = off.Messages.First(m => m.Code == "identity-foreign-security-principals");
+        Assert.Equal("$.identity.foreignSecurityPrincipalCount", message.Path);
+        Assert.Contains("IncludeHybridDirectory", message.Message);
+        var on = Validate(new IdentityProfile { IncludeHybridDirectory = true, InterForestTrustCount = 2, ForeignSecurityPrincipalCount = 30 }, companies: 3);
+        Assert.DoesNotContain(on.Messages, m => m.Code == "identity-foreign-security-principals");
+    }
+
+    [Fact]
     public void Validator_Accepts_Sane_Values()
     {
         var result = Validate(new IdentityProfile { SidHistory = new SidHistoryProfile { AccountCount = 20_000, GroupCount = 500, MaxEntriesPerObject = 3 }, InterForestTrustCount = 2, ForeignSecurityPrincipalCount = 2_000 }, companies: 3);
@@ -153,6 +165,54 @@ public sealed class SecurityIdentifierOptionTests
             Identity = identity,
             Companies = Enumerable.Range(0, companies).Select(i => new ScenarioCompanyDefinition { Name = "Co " + i, EmployeeCount = 300, Countries = new() { "United States" } }).ToList(),
         });
+    }
+
+    // ---------------------------------------------------------------- identity layer regeneration
+
+    [Theory]
+    [InlineData(LayerRegenerationMode.ReplaceLayer)]
+    [InlineData(LayerRegenerationMode.Merge)]
+    public void Regenerating_The_Identity_Layer_Reruns_The_Sid_Stage_And_Leaves_No_Stale_Foreign_Security_Principals(LayerRegenerationMode mode)
+    {
+        var services = new ServiceCollection().AddSyntheticEnterpriseCore().BuildServiceProvider();
+        var identity = new IdentityProfile { InterForestTrustCount = 3, ForeignSecurityPrincipalCount = 30, SidHistory = new SidHistoryProfile { AccountCount = 20, GroupCount = 4 } };
+        var first = services.GetRequiredService<IWorldGenerator>().Generate(Context(identity, 3), new CatalogSet());
+        Assert.Equal(30, first.World.ForeignSecurityPrincipals.Count);
+        var staleIds = first.World.ForeignSecurityPrincipals.Select(f => f.Id).ToHashSet();
+
+        var layered = services.GetRequiredService<ILayerProcessor>().AddIdentityLayer(first, new LayerProcessingOptions { IdentityMode = mode }).World;
+
+        // every account and group carries a SID again, the principals are the requested number (not stale plus new) and each stands for an account that exists
+        Assert.All(layered.Accounts, a => Assert.NotNull(a.ObjectSid));
+        Assert.All(layered.Groups, g => Assert.NotNull(g.Sid));
+        Assert.Equal(30, layered.ForeignSecurityPrincipals.Count);
+        var accountSids = layered.Accounts.Select(a => a.ObjectSid).ToHashSet();
+        Assert.All(layered.ForeignSecurityPrincipals, f => Assert.Contains(f.Sid, accountSids));
+        var principalIds = layered.ForeignSecurityPrincipals.Select(f => f.Id).ToHashSet();
+        Assert.All(layered.GroupMemberships.Where(m => m.MemberObjectType == "ForeignSecurityPrincipal"), m => Assert.Contains(m.MemberObjectId, principalIds));
+        Assert.Equal(20, layered.Accounts.Count(a => a.SidHistory is { Count: > 0 }));
+    }
+
+    private static GenerationContext Context(IdentityProfile identity, int companies)
+    {
+        var names = new[] { "Sid Co", "Second Co", "Third Co" };
+        return new GenerationContext
+        {
+            Seed = 4127,
+            GeneratedAt = GeneratedAt,
+            Scenario = new ScenarioDefinition
+            {
+                Name = "Sid Option Test",
+                Identity = identity with { IncludeExternalWorkforce = false, IncludeB2BGuests = false },
+                Companies = names.Take(companies).Select((name, i) => new ScenarioCompanyDefinition
+                {
+                    Name = name, Industry = "Manufacturing", EmployeeCount = i == 0 ? 600 : 300, BusinessUnitCount = 2,
+                    DepartmentCountPerBusinessUnit = 2, TeamCountPerDepartment = 2, OfficeCount = 2, SharedMailboxCount = 5,
+                    ServiceAccountCount = 4, FileShareCount = 4, ServerCount = 6, IncludePrivilegedAccounts = true,
+                    Countries = new() { "United States" },
+                }).ToList(),
+            },
+        };
     }
 
     private static SyntheticEnterpriseWorld Generate(IdentityProfile identity, int companies = 1)

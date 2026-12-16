@@ -483,7 +483,7 @@ public sealed class ScenarioWizardService
             var depth = _prompter.PromptInt($"Organizational unit depth (0 keeps the default tree, at most {IdentityProfile.MaximumOrganizationalUnitDepth})", Math.Min(identity.OrganizationalUnitDepth, IdentityProfile.MaximumOrganizationalUnitDepth), 0);
             var trusts = companies >= 2 ? _prompter.PromptInt("Forest trusts between companies", identity.InterForestTrustCount, 0) : 0;
             // a foreign security principal exists only across a trust between two forests, so it is asked about only when both are there
-            var principals = trusts > 0 && companies >= 2 ? _prompter.PromptInt("Foreign security principals", identity.ForeignSecurityPrincipalCount, 0) : 0;
+            var principals = trusts > 0 && companies >= 2 && updated.IncludeHybridDirectory ? _prompter.PromptInt("Foreign security principals", identity.ForeignSecurityPrincipalCount, 0) : 0;
             var historyAccounts = _prompter.PromptInt("Accounts with sIDHistory", identity.SidHistory?.AccountCount ?? 0, 0);
             var historyGroups = _prompter.PromptInt("Groups with sIDHistory", identity.SidHistory?.GroupCount ?? 0, 0);
             var historyMax = Math.Clamp(identity.SidHistory?.MaxEntriesPerObject ?? 2, 1, SidHistoryProfile.MaximumEntriesPerObject);
