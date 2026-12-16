@@ -105,6 +105,31 @@ public sealed class GroupNestingTests
         Assert.True(sizes.Sum() >= 3 * Profile.CycleCount, $"groups inside cycles: {sizes.Sum()}");
     }
 
+    // S2 spike (cycles row): the shape report counts strongly connected sets of more than one group. Hub-biased parents let
+    // injected cycles merge into a few large sets, so the count fell far short of CycleCount (22 of 50+ at full scale).
+    [Theory]
+    [InlineData(4127)]
+    [InlineData(99)]
+    [InlineData(1130)]
+    public void Every_Injected_Cycle_Is_Its_Own_Strongly_Connected_Set(int seed)
+    {
+        var dense = new GroupNestingProfile
+        {
+            TierCount = 6,
+            GroupsPerThousandPeople = 250,
+            ExtraParentsMean = 1.5,
+            AccountMembershipsMean = 1,
+            CycleCount = 12,
+            DiamondCount = 5,
+            ChainHops = 3,
+        };
+
+        var graph = new GroupGraph(Generate(dense, seed));
+
+        var sizes = graph.NonTrivialComponents().ToArray();
+        Assert.Equal(dense.CycleCount, sizes.Length);
+    }
+
     [Fact]
     public void Adds_Convergent_Diamonds()
     {
