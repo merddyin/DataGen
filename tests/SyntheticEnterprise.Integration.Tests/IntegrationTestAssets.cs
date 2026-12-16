@@ -20,6 +20,9 @@ internal static class IntegrationTestAssets
 
     public static void AssertMirrorIsValid()
     {
+        // Another test in this process may have opened the mirrored catalog database; a pooled connection keeps the file open until it is
+        // closed, and the mirror check below reads the file. Closing pooled connections does not change what is checked.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         var entries = ReadManifest();
         Assert.Equal(ExpectedAssetCount, entries.Count);
 

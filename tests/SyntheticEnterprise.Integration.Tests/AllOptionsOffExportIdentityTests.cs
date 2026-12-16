@@ -24,7 +24,7 @@ public sealed class AllOptionsOffExportIdentityTests
     [Fact]
     public void Export_With_Every_Option_Off_Is_Byte_Identical_To_0_15_0()
     {
-        var services = new ServiceCollection().AddSyntheticEnterpriseCore().BuildServiceProvider();
+        using var services = new ServiceCollection().AddSyntheticEnterpriseCore().BuildServiceProvider();
         var generator = services.GetRequiredService<IWorldGenerator>();
         var scenario = new ScenarioDefinition
         {
