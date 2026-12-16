@@ -72,7 +72,7 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
             world.IdentityStores.AddRange(identityStores);
 
             var includeEnvironmentDefaults = context.Scenario.Identity.IncludeEnvironmentDefaults;
-            var ouPlan = CreateOus(company, companyBusinessUnits, companyDepartments, companyOffices, rootDomain, includeAdministrativeTiers, includeEnvironmentDefaults);
+            var ouPlan = CreateOus(company, companyBusinessUnits, companyDepartments, companyOffices, rootDomain, includeAdministrativeTiers, includeEnvironmentDefaults, context.Scenario.Identity.OrganizationalUnitDepth);
             var ous = ouPlan.OrganizationalUnits;
             world.OrganizationalUnits.AddRange(ous);
             world.Containers.AddRange(CreateDirectoryContainers(company, identityStores, ous, includeEnvironmentDefaults));
@@ -204,6 +204,43 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
             CreateCrossTenantPolicyObjects(world, company);
             CreateTargetEnvironmentGpoSlice(world, company, rootDomain);
             CreateDirectoryObjectSecurity(world, company, ous);
+        }
+
+        CreateInterForestTrusts(world, context.Scenario.Identity.InterForestTrustCount);
+    }
+
+    /// <summary>
+    /// Forest trusts between the companies' primary directory domains, pairs in company order (1,2), (1,3), (2,3), (1,4)...; one trust per
+    /// pair, direction cycling bidirectional, outbound, inbound, so a world shows all three. Fewer pairs than asked gives fewer trusts.
+    /// </summary>
+    private void CreateInterForestTrusts(SyntheticEnterpriseWorld world, int count)
+    {
+        if (count <= 0) { return; }
+        string[] directions = ["Bidirectional", "Outbound", "Inbound"];
+        var forests = world.Companies
+            .Select(company => world.IdentityStores.FirstOrDefault(store => store.CompanyId == company.Id
+                && string.Equals(store.StoreType, "ActiveDirectoryDomain", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(store.EnvironmentRole, "Source", StringComparison.OrdinalIgnoreCase)))
+            .Where(store => store is not null)
+            .Select(store => store!)
+            .ToList();
+        var made = 0;
+        for (var second = 1; second < forests.Count && made < count; second++)
+        {
+            for (var first = 0; first < second && made < count; first++)
+            {
+                world.DirectoryTrusts.Add(new DirectoryTrust
+                {
+                    Id = _idFactory.Next("TRU"),
+                    SourceIdentityStoreId = forests[first].Id,
+                    TargetIdentityStoreId = forests[second].Id,
+                    TrustType = "Forest",
+                    Direction = directions[made % directions.Length],
+                    IsTransitive = true,
+                    SelectiveAuthentication = made % 2 == 1,
+                });
+                made++;
+            }
         }
     }
 
@@ -2454,6 +2491,12 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
         List<DirectoryOrganizationalUnit> OrganizationalUnits,
         IReadOnlyDictionary<string, DirectoryOrganizationalUnit> DepartmentOuByDepartmentId);
 
+    private static readonly string[] DeepOuNames =
+    [
+        "Regions", "Countries", "States", "Cities", "Campuses", "Buildings", "Floors", "Wings", "Rooms", "Cages", "Racks", "Shelves",
+        "Zones", "Lines", "Cells", "Stations", "Benches", "Bays", "Docks", "Lockers", "Pods", "Desks", "Slots", "Bins",
+    ];
+
     private OrganizationalUnitPlan CreateOus(
         Company company,
         IReadOnlyList<BusinessUnit> businessUnits,
@@ -2461,7 +2504,8 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
         IReadOnlyList<Office> offices,
         string rootDomain,
         bool includeAdministrativeTiers,
-        bool includeEnvironmentDefaults)
+        bool includeEnvironmentDefaults,
+        int organizationalUnitDepth = 0)
     {
         var domainParts = rootDomain.Split('.');
         var dc = string.Join(",", domainParts.Select(part => $"DC={part}"));
@@ -2598,6 +2642,15 @@ public sealed class BasicIdentityGenerator : IIdentityGenerator
                 users.Id,
                 $"OU={officeToken},{users.DistinguishedName}",
                 "Location Users"));
+        }
+
+        // Opt-in deeper tree: one chain of nested units under Endpoints > Workstations > Remote Workforce (three units deep) down to the requested depth.
+        var chainParent = workstationRemote;
+        for (var level = 3; level < organizationalUnitDepth; level++)
+        {
+            var name = DeepOuNames[(level - 3) % DeepOuNames.Length];
+            chainParent = CreateOu(company, name, chainParent.Id, $"OU={name},{chainParent.DistinguishedName}", "Nested workstation tree");
+            result.Add(chainParent);
         }
 
         return new OrganizationalUnitPlan(result, departmentOuByDepartmentId);

@@ -277,6 +277,34 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                 },
                 SortKeySelector = link => link.Id
             },
+            new EntityTableDescriptor<DirectoryTrust>
+            {
+                LogicalName = "directory_trusts",
+                RelativePathStem = "entities/directory_trusts",
+                Columns =
+                [
+                    "id",
+                    "source_identity_store_id",
+                    "target_identity_store_id",
+                    "trust_type",
+                    "direction",
+                    "is_transitive",
+                    "selective_authentication"
+                ],
+                RecordAccessor = result => GetGenerationResult(result).World.DirectoryTrusts,
+                RowProjector = trust => new Dictionary<string, object?>
+                {
+                    ["id"] = trust.Id,
+                    ["source_identity_store_id"] = trust.SourceIdentityStoreId,
+                    ["target_identity_store_id"] = trust.TargetIdentityStoreId,
+                    ["trust_type"] = trust.TrustType,
+                    ["direction"] = trust.Direction,
+                    ["is_transitive"] = trust.IsTransitive,
+                    ["selective_authentication"] = trust.SelectiveAuthentication
+                },
+                SortKeySelector = trust => trust.Id,
+                OmitWhenEmpty = true
+            },
             new EntityTableDescriptor<ActiveDirectorySiteLinkMembership>
             {
                 LogicalName = "active_directory_site_link_memberships",

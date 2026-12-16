@@ -1066,6 +1066,42 @@ public sealed class ScenarioValidator : IScenarioValidator
                 "ExtraFileShareAceMean cannot be negative; ExtraFileShareAceAccountShare and ExtraFileShareAceHeavyShareFraction must be between 0 and 1."));
         }
 
+        if (repositories.BroadGroupShareGrantFraction < 0 || repositories.BroadGroupShareGrantFraction > 1)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "repositories-broad-group-grants",
+                ScenarioValidationSeverity.Error,
+                "$.repositories.broadGroupShareGrantFraction",
+                "BroadGroupShareGrantFraction must be between 0 and 1."));
+        }
+
+        if (repositories.BroadGroupShareGrantMinimumMembers < 1)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "repositories-broad-group-minimum-members",
+                ScenarioValidationSeverity.Error,
+                "$.repositories.broadGroupShareGrantMinimumMembers",
+                "BroadGroupShareGrantMinimumMembers must be at least 1."));
+        }
+
+        if (resolved.Identity.OrganizationalUnitDepth < 0 || resolved.Identity.OrganizationalUnitDepth > IdentityProfile.MaximumOrganizationalUnitDepth)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-organizational-unit-depth",
+                ScenarioValidationSeverity.Error,
+                "$.identity.organizationalUnitDepth",
+                $"OrganizationalUnitDepth must be between 0 and {IdentityProfile.MaximumOrganizationalUnitDepth}."));
+        }
+
+        if (resolved.Identity.InterForestTrustCount < 0)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-inter-forest-trusts",
+                ScenarioValidationSeverity.Error,
+                "$.identity.interForestTrustCount",
+                "InterForestTrustCount cannot be negative."));
+        }
+
         var nesting = resolved.Identity.GroupNesting;
         if (nesting is not null)
         {

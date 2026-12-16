@@ -60,6 +60,7 @@ public sealed class WorldExportCoordinator : IWorldExportCoordinator
         foreach (dynamic descriptor in entityDescriptors)
         {
             var rows = ((IEnumerable<IReadOnlyDictionary<string, object?>>)MaterializeRows(generationResult, descriptor)).ToList();
+            if ((bool)descriptor.OmitWhenEmpty && rows.Count == 0) { continue; }
             artifacts.Add(_artifactWriter.Write(outputRoot, descriptor.RelativePathStem, descriptor.Columns, rows, ExportArtifactKind.EntityTable));
         }
 
