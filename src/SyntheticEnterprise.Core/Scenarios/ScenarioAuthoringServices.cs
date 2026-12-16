@@ -1102,6 +1102,41 @@ public sealed class ScenarioValidator : IScenarioValidator
                 "InterForestTrustCount cannot be negative."));
         }
 
+        var sidHistory = resolved.Identity.SidHistory;
+        if (sidHistory is not null && (sidHistory.AccountCount < 0 || sidHistory.GroupCount < 0 || sidHistory.MaxEntriesPerObject < 1 || sidHistory.MaxEntriesPerObject > SidHistoryProfile.MaximumEntriesPerObject))
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-sid-history",
+                ScenarioValidationSeverity.Error,
+                "$.identity.sidHistory",
+                $"AccountCount and GroupCount cannot be negative and MaxEntriesPerObject must be between 1 and {SidHistoryProfile.MaximumEntriesPerObject}."));
+        }
+
+        if (resolved.Identity.ForeignSecurityPrincipalCount < 0)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-foreign-security-principals",
+                ScenarioValidationSeverity.Error,
+                "$.identity.foreignSecurityPrincipalCount",
+                "ForeignSecurityPrincipalCount cannot be negative."));
+        }
+        else if (resolved.Identity.ForeignSecurityPrincipalCount > 0 && !resolved.Identity.IncludeHybridDirectory)
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-foreign-security-principals",
+                ScenarioValidationSeverity.Error,
+                "$.identity.foreignSecurityPrincipalCount",
+                "ForeignSecurityPrincipalCount needs IncludeHybridDirectory: without a directory identity store there is no trust and no resource forest to hold a principal."));
+        }
+        else if (resolved.Identity.ForeignSecurityPrincipalCount > 0 && (resolved.Identity.InterForestTrustCount < 1 || resolved.Companies.Count < 2))
+        {
+            messages.Add(new ScenarioValidationMessage(
+                "identity-foreign-security-principals",
+                ScenarioValidationSeverity.Error,
+                "$.identity.foreignSecurityPrincipalCount",
+                "ForeignSecurityPrincipalCount needs at least two companies and InterForestTrustCount of at least 1: a foreign security principal exists only across a trust."));
+        }
+
         var nesting = resolved.Identity.GroupNesting;
         if (nesting is not null)
         {

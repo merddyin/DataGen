@@ -39,6 +39,22 @@ public record IdentityStore
     public string? CloudTenantId { get; init; }
 }
 
+/// <summary>
+/// A foreign security principal: the object a resource forest holds for a member of another, trusted forest. Its common name is the member's
+/// SID; groups in the resource forest list it as a member (opt-in, 0.16.0).
+/// </summary>
+public record ForeignSecurityPrincipal
+{
+    public string Id { get; init; } = "";
+
+    /// <summary>The company (forest) that holds the object, the resource forest.</summary>
+    public string CompanyId { get; init; } = "";
+    public string IdentityStoreId { get; init; } = "";
+
+    /// <summary>The SID of the member in its own forest; also the object's common name.</summary>
+    public string Sid { get; init; } = "";
+}
+
 /// <summary>A trust between two directory forests, each named by the identity store of its primary domain (opt-in, 0.16.0).</summary>
 public record DirectoryTrust
 {
@@ -55,6 +71,12 @@ public record DirectoryAccount
 {
     public string Id { get; init; } = "";
     public string CompanyId { get; init; } = "";
+
+    /// <summary>Security identifier of the account (S-1-5-21-domain-RID). Null unless a scenario option that needs SIDs is on (0.16.0).</summary>
+    public string? ObjectSid { get; init; }
+
+    /// <summary>SIDs this account carried from migrated accounts that no longer exist (sIDHistory). Null unless <c>identity.sidHistory</c> is on (0.16.0).</summary>
+    public IReadOnlyList<string>? SidHistory { get; init; }
     public string? PersonId { get; init; }
     public string AccountType { get; init; } = "User";
     public string DisplayName { get; init; } = "";
@@ -125,6 +147,12 @@ public record DirectoryGroup
 {
     public string Id { get; init; } = "";
     public string CompanyId { get; init; } = "";
+
+    /// <summary>Security identifier of the group. Null unless a scenario option that needs SIDs is on (0.16.0).</summary>
+    public string? Sid { get; init; }
+
+    /// <summary>SIDs this group carried from migrated groups that no longer exist (sIDHistory). Null unless <c>identity.sidHistory</c> is on (0.16.0).</summary>
+    public IReadOnlyList<string>? SidHistory { get; init; }
     public string Name { get; init; } = "";
     public string GroupType { get; init; } = "Security";
     public string Scope { get; init; } = "Global";

@@ -277,6 +277,30 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                 },
                 SortKeySelector = link => link.Id
             },
+            new EntityTableDescriptor<ForeignSecurityPrincipal>
+            {
+                LogicalName = "foreign_security_principals",
+                RelativePathStem = "entities/foreign_security_principals",
+                Columns =
+                [
+                    "id",
+                    "company_id",
+                    "identity_store_id",
+                    "name",
+                    "sid"
+                ],
+                RecordAccessor = result => GetGenerationResult(result).World.ForeignSecurityPrincipals,
+                RowProjector = principal => new Dictionary<string, object?>
+                {
+                    ["id"] = principal.Id,
+                    ["company_id"] = principal.CompanyId,
+                    ["identity_store_id"] = principal.IdentityStoreId,
+                    ["name"] = principal.Sid,
+                    ["sid"] = principal.Sid
+                },
+                SortKeySelector = principal => principal.Id,
+                OmitWhenEmpty = true
+            },
             new EntityTableDescriptor<DirectoryTrust>
             {
                 LogicalName = "directory_trusts",
@@ -899,6 +923,8 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                     "access_review_status",
                     "previous_invited_by_account_id",
                     "sponsor_last_changed_at",
+                    "object_sid",
+                    "sid_history",
                     "given_name",
                     "surname",
                     "description"
@@ -955,9 +981,12 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                     ["last_access_review_at"] = account.LastAccessReviewAt,
                     ["access_review_status"] = account.AccessReviewStatus,
                     ["previous_invited_by_account_id"] = account.PreviousInvitedByAccountId,
-                    ["sponsor_last_changed_at"] = account.SponsorLastChangedAt
+                    ["sponsor_last_changed_at"] = account.SponsorLastChangedAt,
+                    ["object_sid"] = account.ObjectSid,
+                    ["sid_history"] = account.SidHistory is { Count: > 0 } history ? string.Join(";", history) : null
                 },
-                SortKeySelector = account => account.Id
+                SortKeySelector = account => account.Id,
+                OmitColumnsWhenAllEmpty = ["object_sid", "sid_history"]
             },
             new EntityTableDescriptor<DirectoryGroup>
             {
@@ -974,7 +1003,9 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                     "distinguished_name",
                     "ou_id",
                     "purpose",
-                    "administrative_tier"
+                    "administrative_tier",
+                    "sid",
+                    "sid_history"
                 ],
                 RecordAccessor = result => GetGenerationResult(result).World.Groups,
                 RowProjector = group => new Dictionary<string, object?>
@@ -988,9 +1019,12 @@ public sealed class NormalizedEntityTableProvider : IEntityTableProvider, IExpor
                     ["distinguished_name"] = group.DistinguishedName,
                     ["ou_id"] = group.OuId,
                     ["purpose"] = group.Purpose,
-                    ["administrative_tier"] = group.AdministrativeTier
+                    ["administrative_tier"] = group.AdministrativeTier,
+                    ["sid"] = group.Sid,
+                    ["sid_history"] = group.SidHistory is { Count: > 0 } history ? string.Join(";", history) : null
                 },
-                SortKeySelector = group => group.Id
+                SortKeySelector = group => group.Id,
+                OmitColumnsWhenAllEmpty = ["sid", "sid_history"]
             },
             new EntityTableDescriptor<ManagedDevice>
             {

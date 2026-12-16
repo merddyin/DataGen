@@ -465,18 +465,39 @@ public sealed class ScenarioWizardService
     private ScenarioEnvelope PromptIdentitySection(ScenarioEnvelope scenario)
     {
         var identity = scenario.Identity ?? new IdentityProfile();
-        return CloneScenario(
-            scenario,
-            // 'with', not a new profile: an option this step does not ask about must survive an edit
-            identity: identity with
+        // 'with', not a new profile: an option this step does not ask about (group nesting, ownership conditions, the shape options) must survive an edit
+        var updated = identity with
+        {
+            IncludeHybridDirectory = _prompter.PromptBool("Include hybrid directory", identity.IncludeHybridDirectory),
+            IncludeM365StyleGroups = _prompter.PromptBool("Include Microsoft 365 style groups", identity.IncludeM365StyleGroups),
+            IncludeEnvironmentDefaults = _prompter.PromptBool("Include pre-existing AD/tenant defaults", identity.IncludeEnvironmentDefaults),
+            IncludeExternalWorkforce = _prompter.PromptBool("Include external workforce", identity.IncludeExternalWorkforce),
+            IncludeB2BGuests = _prompter.PromptBool("Include Entra B2B guests", identity.IncludeB2BGuests),
+            StaleAccountRate = _prompter.PromptDouble("Stale account rate", identity.StaleAccountRate, 0, 1)
+        };
+
+        var configured = identity.OrganizationalUnitDepth > 0 || identity.InterForestTrustCount > 0 || identity.ForeignSecurityPrincipalCount > 0 || identity.SidHistory is not null;
+        if (_prompter.PromptBool("Configure identity shape options (OU depth, trusts, FSPs, sIDHistory)", configured))
+        {
+            var companies = scenario.Companies is { Count: > 0 } ? scenario.Companies.Count : scenario.CompanyCount ?? 1;
+            var depth = _prompter.PromptInt($"Organizational unit depth (0 keeps the default tree, at most {IdentityProfile.MaximumOrganizationalUnitDepth})", Math.Min(identity.OrganizationalUnitDepth, IdentityProfile.MaximumOrganizationalUnitDepth), 0);
+            var trusts = companies >= 2 ? _prompter.PromptInt("Forest trusts between companies", identity.InterForestTrustCount, 0) : 0;
+            // a foreign security principal exists only across a trust between two forests, so it is asked about only when both are there
+            var principals = trusts > 0 && companies >= 2 && updated.IncludeHybridDirectory ? _prompter.PromptInt("Foreign security principals", identity.ForeignSecurityPrincipalCount, 0) : 0;
+            var historyAccounts = _prompter.PromptInt("Accounts with sIDHistory", identity.SidHistory?.AccountCount ?? 0, 0);
+            var historyGroups = _prompter.PromptInt("Groups with sIDHistory", identity.SidHistory?.GroupCount ?? 0, 0);
+            var historyMax = Math.Clamp(identity.SidHistory?.MaxEntriesPerObject ?? 2, 1, SidHistoryProfile.MaximumEntriesPerObject);
+            if (historyAccounts > 0 || historyGroups > 0) { historyMax = Math.Min(_prompter.PromptInt($"Most sIDHistory entries on one object (1 to {SidHistoryProfile.MaximumEntriesPerObject}, larger values are capped)", historyMax, 1), SidHistoryProfile.MaximumEntriesPerObject); }
+            updated = updated with
             {
-                IncludeHybridDirectory = _prompter.PromptBool("Include hybrid directory", identity.IncludeHybridDirectory),
-                IncludeM365StyleGroups = _prompter.PromptBool("Include Microsoft 365 style groups", identity.IncludeM365StyleGroups),
-                IncludeEnvironmentDefaults = _prompter.PromptBool("Include pre-existing AD/tenant defaults", identity.IncludeEnvironmentDefaults),
-                IncludeExternalWorkforce = _prompter.PromptBool("Include external workforce", identity.IncludeExternalWorkforce),
-                IncludeB2BGuests = _prompter.PromptBool("Include Entra B2B guests", identity.IncludeB2BGuests),
-                StaleAccountRate = _prompter.PromptDouble("Stale account rate", identity.StaleAccountRate, 0, 1)
-            });
+                OrganizationalUnitDepth = depth,
+                InterForestTrustCount = trusts,
+                ForeignSecurityPrincipalCount = principals,
+                SidHistory = historyAccounts > 0 || historyGroups > 0 ? new SidHistoryProfile { AccountCount = historyAccounts, GroupCount = historyGroups, MaxEntriesPerObject = historyMax } : null
+            };
+        }
+
+        return CloneScenario(scenario, identity: updated);
     }
 
     private ScenarioEnvelope PromptApplicationsSection(ScenarioEnvelope scenario)
@@ -510,14 +531,21 @@ public sealed class ScenarioWizardService
     private ScenarioEnvelope PromptRepositorySection(ScenarioEnvelope scenario)
     {
         var repositories = scenario.Repositories ?? new RepositoryProfile();
-        return CloneScenario(
-            scenario,
-            repositories: repositories with
-            {
-                IncludeDatabases = _prompter.PromptBool("Include databases", repositories.IncludeDatabases),
-                IncludeFileShares = _prompter.PromptBool("Include file shares", repositories.IncludeFileShares),
-                IncludeCollaborationSites = _prompter.PromptBool("Include collaboration sites", repositories.IncludeCollaborationSites)
-            });
+        var updated = repositories with
+        {
+            IncludeDatabases = _prompter.PromptBool("Include databases", repositories.IncludeDatabases),
+            IncludeFileShares = _prompter.PromptBool("Include file shares", repositories.IncludeFileShares),
+            IncludeCollaborationSites = _prompter.PromptBool("Include collaboration sites", repositories.IncludeCollaborationSites)
+        };
+
+        if (updated.IncludeFileShares && _prompter.PromptBool("Configure repository shape options (broad-group share grants)", repositories.BroadGroupShareGrantFraction > 0))
+        {
+            var fraction = _prompter.PromptDouble("Fraction of file shares with a broad-group grant", repositories.BroadGroupShareGrantFraction, 0, 1);
+            var minimum = fraction > 0 ? _prompter.PromptInt("Direct members that make a group broad", repositories.BroadGroupShareGrantMinimumMembers, 1) : repositories.BroadGroupShareGrantMinimumMembers;
+            updated = updated with { BroadGroupShareGrantFraction = fraction, BroadGroupShareGrantMinimumMembers = minimum };
+        }
+
+        return CloneScenario(scenario, repositories: updated);
     }
 
     private ScenarioEnvelope PromptCmdbSection(ScenarioEnvelope scenario)
