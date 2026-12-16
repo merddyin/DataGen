@@ -218,7 +218,19 @@ public sealed class WorldExportCoordinator : IWorldExportCoordinator
         var drop = optional.Where(name => current.All(row => !row.TryGetValue(name, out var value) || value is null || (value is string text && text.Length == 0))).ToHashSet(StringComparer.Ordinal);
         if (drop.Count == 0) { return; }
         columns = columns.Where(name => !drop.Contains(name)).ToList();
-        rows = current.Select(row => (IReadOnlyDictionary<string, object?>)row.Where(pair => !drop.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)).ToList();
+        // The rows were just built by the projectors, so they are owned here: remove the columns in place when the row is a mutable
+        // dictionary and copy only for a row type that cannot be changed, instead of allocating a second copy of every row.
+        for (var index = 0; index < current.Count; index++)
+        {
+            if (current[index] is IDictionary<string, object?> { IsReadOnly: false } mutable)
+            {
+                foreach (var name in drop) { mutable.Remove(name); }
+            }
+            else
+            {
+                current[index] = current[index].Where(pair => !drop.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
+            }
+        }
     }
 
     private static IEnumerable<IReadOnlyDictionary<string, object?>> MaterializeRows(dynamic generationResult, dynamic descriptor)
