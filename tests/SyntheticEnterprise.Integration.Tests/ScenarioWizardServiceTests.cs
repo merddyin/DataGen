@@ -426,7 +426,7 @@ public sealed class ScenarioWizardServiceTests
             p.IntResponses["Foreign security principals"] = 40;
             p.IntResponses["Accounts with sIDHistory"] = 25;
             p.IntResponses["Groups with sIDHistory"] = 5;
-            p.IntResponses["Most sIDHistory entries on one object"] = 3;
+            p.IntResponses["Most sIDHistory entries on one object (1 to 5, larger values are capped)"] = 3;
             p.DoubleResponses["Fraction of file shares with a broad-group grant"] = 0.6;
             p.IntResponses["Direct members that make a group broad"] = 100000;
         });
@@ -455,6 +455,18 @@ public sealed class ScenarioWizardServiceTests
         Assert.Equal(4, identity.AccountOwnershipConditionCount);
         Assert.Equal(50, identity.GroupNesting!.CycleCount);
         Assert.Equal((11, 2, 10, 9), (identity.OrganizationalUnitDepth, identity.InterForestTrustCount, identity.ForeignSecurityPrincipalCount, identity.SidHistory!.AccountCount));
+    }
+
+    [Fact]
+    public void Run_Clamps_An_Out_Of_Range_SidHistory_Maximum_Carried_From_The_Existing_Scenario()
+    {
+        // a scenario file can hold a maximum above the supported bound; the wizard must not carry it forward as the default
+        var existing = ShapeScenario(new IdentityProfile { SidHistory = new SidHistoryProfile { AccountCount = 9, MaxEntriesPerObject = 99 } });
+        var kept = RunShape(existing, ShapePrompter(true, false));
+        Assert.Equal(SidHistoryProfile.MaximumEntriesPerObject, kept.Scenario.Identity!.SidHistory!.MaxEntriesPerObject);
+        Assert.DoesNotContain(kept.Validation.Messages, m => m.Code == "identity-sid-history");
+        var typed = RunShape(existing, ShapePrompter(true, false, p => p.IntResponses["Most sIDHistory entries on one object (1 to 5, larger values are capped)"] = 99));
+        Assert.Equal(SidHistoryProfile.MaximumEntriesPerObject, typed.Scenario.Identity!.SidHistory!.MaxEntriesPerObject);
     }
 
     [Fact]

@@ -486,8 +486,8 @@ public sealed class ScenarioWizardService
             var principals = trusts > 0 && companies >= 2 ? _prompter.PromptInt("Foreign security principals", identity.ForeignSecurityPrincipalCount, 0) : 0;
             var historyAccounts = _prompter.PromptInt("Accounts with sIDHistory", identity.SidHistory?.AccountCount ?? 0, 0);
             var historyGroups = _prompter.PromptInt("Groups with sIDHistory", identity.SidHistory?.GroupCount ?? 0, 0);
-            var historyMax = identity.SidHistory?.MaxEntriesPerObject ?? 2;
-            if (historyAccounts > 0 || historyGroups > 0) { historyMax = _prompter.PromptInt("Most sIDHistory entries on one object", historyMax, 1); }
+            var historyMax = Math.Clamp(identity.SidHistory?.MaxEntriesPerObject ?? 2, 1, SidHistoryProfile.MaximumEntriesPerObject);
+            if (historyAccounts > 0 || historyGroups > 0) { historyMax = Math.Min(_prompter.PromptInt($"Most sIDHistory entries on one object (1 to {SidHistoryProfile.MaximumEntriesPerObject}, larger values are capped)", historyMax, 1), SidHistoryProfile.MaximumEntriesPerObject); }
             updated = updated with
             {
                 OrganizationalUnitDepth = depth,
