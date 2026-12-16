@@ -7,6 +7,13 @@ description: Recent release notes and highlights for the current DataGen platfor
 
 This page tracks the most recent product-level changes that matter to users of DataGen.
 
+## Unreleased
+
+### Fixed
+
+- **Scenario wizard no longer drops profile options when editing**
+  Editing an existing scenario with `New-SEScenarioWizard` rewrote the profile from the wizard prompts only, so options the wizard does not ask about (for example account ownership conditions, group nesting and collection coverage) were silently reset to their defaults. The wizard now keeps every option it does not prompt for.
+
 ## v0.15.0
 
 This release fixes four high-severity security advisories in a library the module ships, makes generation of large organizations dramatically faster, and adds three scenario options for scale and graph-traversal testing. All three options are off by default. With them off, generated output is byte-identical to v0.14.0 for the same scenario, seed and times, so a dataset you already hold does not need regenerating.
