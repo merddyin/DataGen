@@ -377,6 +377,7 @@ public sealed class LayerProcessor : ILayerProcessor
         input.World.Groups.Clear();
         input.World.GroupMemberships.Clear();
         input.World.ForeignSecurityPrincipals.Clear();
+        input.World.DirectoryTrusts.Clear();
         input.World.IdentityAnomalies.Clear();
         input.World.CrossTenantAccessPolicies.Clear();
         input.World.CrossTenantAccessEvents.Clear();

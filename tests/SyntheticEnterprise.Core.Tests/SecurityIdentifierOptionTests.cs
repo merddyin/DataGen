@@ -179,12 +179,16 @@ public sealed class SecurityIdentifierOptionTests
         var first = services.GetRequiredService<IWorldGenerator>().Generate(Context(identity, 3), new CatalogSet());
         Assert.Equal(30, first.World.ForeignSecurityPrincipals.Count);
         var staleIds = first.World.ForeignSecurityPrincipals.Select(f => f.Id).ToHashSet();
+        var trustsBefore = first.World.DirectoryTrusts.Count;
+        Assert.Equal(3, trustsBefore);
 
         var layered = services.GetRequiredService<ILayerProcessor>().AddIdentityLayer(first, new LayerProcessingOptions { IdentityMode = mode }).World;
 
         // every account and group carries a SID again, the principals are the requested number (not stale plus new) and each stands for an account that exists
         Assert.All(layered.Accounts, a => Assert.NotNull(a.ObjectSid));
         Assert.All(layered.Groups, g => Assert.NotNull(g.Sid));
+        // a regeneration does not stack a second set of trusts on the first (Replace clears them; Merge keeps the originals)
+        Assert.Equal(trustsBefore, layered.DirectoryTrusts.Count);
         Assert.Equal(30, layered.ForeignSecurityPrincipals.Count);
         var accountSids = layered.Accounts.Select(a => a.ObjectSid).ToHashSet();
         Assert.All(layered.ForeignSecurityPrincipals, f => Assert.Contains(f.Sid, accountSids));
