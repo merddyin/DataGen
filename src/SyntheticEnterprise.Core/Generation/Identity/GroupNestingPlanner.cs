@@ -64,6 +64,7 @@ internal static class GroupNestingPlanner
         }
 
         var parentsOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var childrenOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var seen = new HashSet<(string Group, string Member)>();
 
         void Join(string parentId, string childId)
@@ -76,6 +77,23 @@ internal static class GroupNestingPlanner
             memberships.Add(createMembership(parentId, childId, "Group"));
             if (!parentsOf.TryGetValue(childId, out var list)) { parentsOf[childId] = list = new List<string>(); }
             list.Add(parentId);
+            if (!childrenOf.TryGetValue(parentId, out var kids)) { childrenOf[parentId] = kids = new List<string>(); }
+            kids.Add(childId);
+        }
+
+        // Every group reachable from start by following the given adjacency (start included).
+        HashSet<string> Reach(string start, Dictionary<string, List<string>> adjacency)
+        {
+            var visited = new HashSet<string>(StringComparer.Ordinal) { start };
+            var stack = new Stack<string>();
+            stack.Push(start);
+            while (stack.Count > 0)
+            {
+                if (!adjacency.TryGetValue(stack.Pop(), out var next)) { continue; }
+                foreach (var n in next) { if (visited.Add(n)) { stack.Push(n); } }
+            }
+
+            return visited;
         }
 
         // Low ranks are hubs: the smaller of two hashed picks, so a few groups gather most children.
@@ -134,7 +152,10 @@ internal static class GroupNestingPlanner
             }
         }
 
-        // Cycles: a in b in c, then c in a. The three groups are never reused by another cycle.
+        // Cycles: a in b in c, then c in a. Each cycle must be its own strongly connected set: closing it makes every group
+        // that lies on any upward path from a to c part of the loop, so a candidate whose loop would take in a group of an
+        // earlier cycle is skipped. Without that, hub parents let cycles merge into a few large sets and the count of
+        // distinct cycles falls far below CycleCount.
         var inCycle = new HashSet<string>(StringComparer.Ordinal);
         var made = 0;
         for (var attempt = 0; attempt < profile.CycleCount * 80 && made < profile.CycleCount && tierCount >= 3; attempt++)
@@ -158,7 +179,15 @@ internal static class GroupNestingPlanner
                 continue;
             }
 
-            inCycle.Add(a.Id); inCycle.Add(b); inCycle.Add(c);
+            // The loop that c-in-a closes: everything above a (reachable through parents) that is also below c.
+            var loop = Reach(a.Id, parentsOf);
+            loop.IntersectWith(Reach(c, childrenOf));
+            if (loop.Overlaps(inCycle))
+            {
+                continue;
+            }
+
+            inCycle.UnionWith(loop);
             Join(a.Id, c);
             made++;
         }
