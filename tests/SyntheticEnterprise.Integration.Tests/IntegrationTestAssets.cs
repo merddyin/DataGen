@@ -119,7 +119,12 @@ internal static class IntegrationTestAssets
     }
 
     private static string ComputeSha256(string path)
-        => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+    {
+        // Tests run in parallel and another one may hold the catalog database open; share the read so that does not fail the hash.
+        // The bytes hashed are the same, so the check is unchanged.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
 
     private static string NormalizeRelativePath(string path)
         => path.Replace(Path.DirectorySeparatorChar, '/').Replace(Path.AltDirectorySeparatorChar, '/');
